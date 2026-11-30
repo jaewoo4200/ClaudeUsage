@@ -254,9 +254,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         guard settings.widgetLayoutMode == .separate else { return [.combined] }
 
         var kinds: [WidgetPanelKind] = []
-        if settings.separateClaudeWidgetEnabled { kinds.append(.claude) }
-        if settings.separateOpenAIWidgetEnabled { kinds.append(.openAI) }
-        return kinds.isEmpty ? [.claude] : kinds
+        if settings.showClaude && settings.separateClaudeWidgetEnabled { kinds.append(.claude) }
+        if settings.showCodex && settings.separateOpenAIWidgetEnabled { kinds.append(.openAI) }
+        if settings.showGemini && settings.separateGeminiWidgetEnabled { kinds.append(.gemini) }
+        return kinds.isEmpty ? [.combined] : kinds
     }
 
     private func makeWidgetWindow(

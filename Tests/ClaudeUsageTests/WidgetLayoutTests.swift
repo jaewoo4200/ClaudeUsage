@@ -3,7 +3,7 @@ import SwiftUI
 import XCTest
 @testable import ClaudeUsage
 
-final class WidgetLayoutTests: XCTestCase {
+final class WidgetLayoutTests: TwoProviderWidgetTestCase {
     @MainActor
     func testMenuBarDropdownKeepsScrollableContentVisible() throws {
         let viewModel = UsageViewModel(autoStart: false)
@@ -1028,6 +1028,7 @@ final class WidgetLayoutTests: XCTestCase {
         }
 
         let root = UsageHistoryDashboardView()
+            .environmentObject(UsageViewModel(autoStart: false))
             .environmentObject(historyStore)
             .environmentObject(appSettings)
             .environmentObject(themeStore)

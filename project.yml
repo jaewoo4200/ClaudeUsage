@@ -9,8 +9,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.9"
-    MARKETING_VERSION: "1.7.2"
-    CURRENT_PROJECT_VERSION: "24"
+    MARKETING_VERSION: "1.8.0"
+    CURRENT_PROJECT_VERSION: "36"
     PRODUCT_BUNDLE_IDENTIFIER: app.claudeusage
     GENERATE_INFOPLIST_FILE: NO
     INFOPLIST_FILE: Sources/ClaudeUsage/Resources/Info.plist
@@ -22,10 +22,17 @@ settings:
     ARCHS: "x86_64 arm64"
     ONLY_ACTIVE_ARCH: NO
 
+packages:
+  SweetCookieKit:
+    url: https://github.com/steipete/SweetCookieKit.git
+    revision: 5b09b844b656713a8fb8fdaa89c94566938e8c7f # v0.6.0
+
 targets:
   ClaudeUsage:
     type: application
     platform: macOS
+    dependencies:
+      - package: SweetCookieKit
     sources:
       - path: Sources/ClaudeUsage
         excludes:
@@ -58,6 +65,7 @@ targets:
       - path: Tests/ClaudeUsageTests
     dependencies:
       - target: ClaudeUsage
+      - package: SweetCookieKit
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.claudeusage.tests

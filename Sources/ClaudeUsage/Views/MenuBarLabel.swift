@@ -16,6 +16,9 @@ struct MenuBarLabel: View {
             codexUtilization: vm.openAIState.isLoaded ? vm.openAIPrimaryUtilization : nil,
             showsClaude: settings.showClaude,
             showsCodex: settings.showCodex,
+            geminiValue: vm.geminiMenuBarValue,
+            geminiUtilization: vm.geminiUsage?.primaryUtilization,
+            showsGemini: settings.showGemini,
             colorScheme: colorScheme,
             weight: appKitTextWeight
         )
@@ -31,7 +34,8 @@ struct MenuBarLabel: View {
 
     private var accessibilityText: String {
         [settings.showClaude ? "Claude \(claudeValue)" : nil,
-         settings.showCodex ? "Codex \(codexValue)" : nil]
+         settings.showCodex ? "Codex \(codexValue)" : nil,
+         settings.showGemini ? "Gemini \(vm.geminiMenuBarValue)" : nil]
             .compactMap { $0 }
             .joined(separator: ", ")
     }
@@ -84,13 +88,17 @@ private enum MenuBarLabelRenderer {
         codexUtilization: Double?,
         showsClaude: Bool = true,
         showsCodex: Bool = true,
+        geminiValue: String = "—",
+        geminiUtilization: Double? = nil,
+        showsGemini: Bool = false,
         colorScheme: ColorScheme,
         weight: NSFont.Weight
     ) -> NSImage {
         // 숨긴 서비스는 아이콘·%를 그리지 않는다
         let items = [
             showsClaude ? Item(provider: .claude, value: claudeValue, utilization: claudeUtilization) : nil,
-            showsCodex ? Item(provider: .codex, value: codexValue, utilization: codexUtilization) : nil
+            showsCodex ? Item(provider: .codex, value: codexValue, utilization: codexUtilization) : nil,
+            showsGemini ? Item(provider: .gemini, value: geminiValue, utilization: geminiUtilization) : nil
         ].compactMap { $0 }
         let font = NSFont.monospacedDigitSystemFont(ofSize: 12.5, weight: weight)
         let attributes = items.map {

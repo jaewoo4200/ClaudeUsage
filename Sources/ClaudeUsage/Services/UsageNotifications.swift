@@ -41,8 +41,14 @@ struct SystemUsageNotificationClient: UsageNotificationClient {
 }
 
 enum AlertProvider: String, Codable, CaseIterable {
-    case claude, codex
-    var title: String { self == .claude ? "Claude" : "Codex" }
+    case claude, codex, gemini
+    var title: String {
+        switch self {
+        case .claude: return "Claude"
+        case .codex: return "Codex"
+        case .gemini: return "Gemini"
+        }
+    }
 }
 
 struct UsageAlert: Equatable {
@@ -231,7 +237,11 @@ final class UsageNotifications: NSObject, ObservableObject, UNUserNotificationCe
     }
 
     private func isVisible(_ provider: AlertProvider) -> Bool {
-        provider == .claude ? AppSettings.shared.showClaude : AppSettings.shared.showCodex
+        switch provider {
+        case .claude: return AppSettings.shared.showClaude
+        case .codex: return AppSettings.shared.showCodex
+        case .gemini: return AppSettings.shared.showGemini
+        }
     }
 
     private func persist() {

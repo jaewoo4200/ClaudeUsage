@@ -120,6 +120,8 @@ struct LegacyProviderHeader: View {
     let status: String
     let theme: ThemeKind
     var compact = false
+    var isCurrent: Bool? = nil
+    var statusAccessory: AnyView? = nil
 
     var body: some View {
         HStack(spacing: compact ? 7 : 10) {
@@ -127,13 +129,16 @@ struct LegacyProviderHeader: View {
                 ProviderBrandIcon(provider: provider, size: compact ? 20 : 36)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(compact && theme == .toss ? provider.displayName.uppercased() : provider.displayName)
-                    .font(.system(size: compact ? 11 : 15, weight: compact ? .heavy : .bold))
-                    .foregroundStyle(compact && provider == .claude ? theme.tokens.accent : theme.tokens.textPrimary)
-                    .lineLimit(1)
+                HStack(spacing: 3) {
+                    Text(compact && theme == .toss ? provider.displayName.uppercased() : provider.displayName)
+                        .font(.system(size: compact ? 11 : 15, weight: compact ? .heavy : .bold))
+                        .foregroundStyle(compact && provider == .claude ? theme.tokens.accent : theme.tokens.textPrimary)
+                        .lineLimit(1)
+                    if let statusAccessory { statusAccessory }
+                }
                 if !compact {
                     HStack(spacing: 5) {
-                        Circle().fill(plan == nil ? theme.tokens.textTertiary : theme.tokens.ok)
+                        Circle().fill((isCurrent ?? (plan != nil)) ? theme.tokens.ok : theme.tokens.textTertiary)
                             .frame(width: 5, height: 5)
                         Text(status).font(.system(size: 11)).foregroundStyle(theme.tokens.textTertiary)
                     }

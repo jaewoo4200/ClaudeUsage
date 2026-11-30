@@ -3,7 +3,7 @@ import SwiftUI
 import XCTest
 @testable import ClaudeUsage
 
-final class ThemeAndBreakdownInteractionTests: XCTestCase {
+final class ThemeAndBreakdownInteractionTests: TwoProviderWidgetTestCase {
     func testLegacyThemeIDsRemainSeparateFromNewGauges() throws {
         XCTAssertEqual(ThemeKind.allCases.count, 6)
         for theme in ThemeKind.legacyThemes {

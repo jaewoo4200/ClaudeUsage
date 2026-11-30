@@ -2,7 +2,7 @@
   <a href="README.md">🇰🇷 한국어</a> · <b>🇺🇸 English</b>
 </div>
 
-# Claude + Codex Usage
+# ClaudeUsage
 
 <p align="center">
   <picture>
@@ -12,28 +12,28 @@
 </p>
 
 <p align="center">
-  <b>See Claude and Codex usage at a glance — macOS menu bar + floating widget</b>
+  <b>Claude, Codex and Gemini usage at a glance — macOS menu bar + floating widget</b>
 </p>
 
 <p align="center">
   <img alt="macOS" src="https://img.shields.io/badge/macOS-13.0%2B-blue">
   <img alt="SwiftUI" src="https://img.shields.io/badge/SwiftUI-Native-orange">
   <img alt="Universal" src="https://img.shields.io/badge/Universal-Intel%20%2B%20Apple%20Silicon-brightgreen">
-  <img alt="Size" src="https://img.shields.io/badge/dmg-4.8MB-blueviolet">
+  <img alt="Size" src="https://img.shields.io/badge/dmg-6.5MB-blueviolet">
 </p>
 
 <p align="center">
-  <b>👉 <a href="https://jaewoo4200.github.io/ClaudeUsage/">Website</a> · <a href="https://github.com/jaewoo4200/ClaudeUsage/releases/download/v1.7.2/ClaudeUsage-1.7.2.dmg">Download v1.7.2</a> · <a href="#-read-before-first-launch">First-launch guide</a></b>
+  <b>👉 <a href="https://jaewoo4200.github.io/ClaudeUsage/">Website</a> · <a href="https://github.com/jaewoo4200/ClaudeUsage/releases/download/v1.8.0/ClaudeUsage-1.8.0.dmg">Download v1.8.0</a> · <a href="#-read-before-first-launch">First-launch guide</a></b>
 </p>
 
 ---
 
 ## ✨ What is Claude Usage?
 
-A native macOS app that shows **Claude and ChatGPT/Codex usage** in real time through a menu bar item and a floating widget. It displays the session, weekly, and model limits each server provides. Accounts without a session limit, such as verified Ultra accounts, show only their available quotas.
+A native macOS app that shows **Claude, ChatGPT/Codex and Gemini web/app subscription usage** through a menu bar item and a floating widget. It displays the session, weekly, and model limits each server provides. Accounts without a session limit, such as verified Ultra accounts, show only their available quotas.
 
-- 🤖 **Claude + Codex**: Fetches both providers independently and presents them together
-- 🪟 **4 widget layouts**: Choose stacked, wide, arrow-switched pages, or independent Claude/Codex widgets
+- 🤖 **Claude + Codex + Gemini**: Fetches enabled providers independently; Gemini is optional
+- 🪟 **4 widget layouts**: Choose stacked, wide, arrow-switched pages, or independent provider widgets
 - **Claude weekly breakdown**: A composition bar showing the share used in Claude Code, chats, Cowork, and other services
 - 🧭 **Future model support**: Displays server-provided model limits without hardcoded names; GPT-5.3-Codex-Spark is hidden by default and optional
 - 🧡 **Nine selectable companions**: Pick Mimo, Lumi, Kumo, Dot, Navi, Bori, Muru, Tori, or Pico and adjust sensitivity and animation
@@ -41,7 +41,7 @@ A native macOS app that shows **Claude and ChatGPT/Codex usage** in real time th
 - 🪶 **Adaptive native animation**: Uses a low update cadence while calm and stops rendering when the floating widget is hidden
 - 🎨 **6 themes**: Keep the original Daangn / Toss / Hybrid styles and saved selections, plus Donut / Halo Bar / Aura.
 - 🌏 **Multilingual**: Korean / English — toggle instantly
-- 🔄 **Auto-refresh every 60s** plus manual refresh
+- 🔄 **60-second wait after each complete refresh** plus manual refresh
 - 🌑 **Dark mode** — follows system appearance
 - 💻 **Universal Binary** (Intel + Apple Silicon)
 
@@ -67,6 +67,18 @@ This is the account's current weekly composition, separate from this Mac's local
 The Codex responses used by this integration provide quota utilization and account-level daily token totals, but no Claude-style service composition (checked September 17, 2026). Separate quota percentages, such as Spark's, are not shares of total usage and are never combined into a composition chart. [Official OpenAI App Server documentation](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt)
 
 ## 📸 Screenshots
+
+### macOS 1.8.0: Gemini, Browser Connection and Local Cost Estimates
+
+<p align="center">
+  <img src="docs/assets/releases/1.8.0/widget-horizontal-daangn-en.png" width="900" alt="Three-provider horizontal widget with Claude, Codex and Gemini demo quotas">
+</p>
+<p align="center">
+  <img src="docs/assets/releases/1.8.0/widget-gemini-donut-en.png" width="240" alt="Standalone Gemini widget in the Donut theme">
+  <img src="docs/assets/releases/1.8.0/history-cost-en.png" width="500" alt="Demo usage history with today's local Claude Code and Codex API-rate estimate">
+</p>
+
+> Actual app views rendered with **demo data**, not personal accounts or credentials. All six themes and four layouts remain available. Mimo keeps moving with lower rendering overhead. Costs cover available local records at reference API prices, not subscription bills. [1.8.0 release notes](docs/releases/v1.8.0.md)
 
 ### macOS 1.7.2: Ultra and Actual Account Limits
 
@@ -193,7 +205,7 @@ The three-row Halo gauge icon comes from [@jwoo5377](https://github.com/jwoo5377
 
 ## 🚀 Installation (Users)
 
-1. Download [ClaudeUsage-1.7.2.dmg](https://github.com/jaewoo4200/ClaudeUsage/releases/download/v1.7.2/ClaudeUsage-1.7.2.dmg) ([all releases](https://github.com/jaewoo4200/ClaudeUsage/releases))
+1. Download [ClaudeUsage-1.8.0.dmg](https://github.com/jaewoo4200/ClaudeUsage/releases/download/v1.8.0/ClaudeUsage-1.8.0.dmg) ([all releases](https://github.com/jaewoo4200/ClaudeUsage/releases))
 2. Open the dmg → drag to `Applications`
 3. Before launching, please read ⬇️ [**Read before first launch**](#-read-before-first-launch)!
 
@@ -232,10 +244,16 @@ Removes the macOS quarantine flag (auto-added to downloaded files). After this, 
 ### 2) Sign in & first fetch
 
 - Click **[C] Sign in** in the menu bar and use **Continue with email** inside the app.
-- For Google accounts, use **Browser sign-in → Advanced session**. Sign in to claude.ai in your default browser, then enter only your own `sessionKey` from Developer Tools (Chrome/Edge: Application → Cookies → https://claude.ai; Safari: Web Inspector → Storage → Cookies). Never enter a Google password/token or a full cookie header. Clear the key from your clipboard afterward.
-- ClaudeUsage validates the session with claude.ai before storing it in this Mac's Keychain; failed validation does not replace your existing session. Browser cookies are not collected automatically. External browser sign-in does not sign the embedded web view in. Google authentication stays in the external browser in accordance with [Google's embedded-browser OAuth restriction](https://developers.google.com/identity/protocols/oauth2/policies).
+- For Google accounts, choose **Browser sign-in**, a supported browser and its profile. Sign in to claude.ai in that normal browser, return to the app, consent and click **Connect**. Developer Tools are not required for this default flow. Advanced manual entry remains a fallback for your own Claude `sessionKey`; never enter a Google password/token or full cookie header there.
+- ClaudeUsage reads only the selected profile after consent and Connect, validates the session with claude.ai and stores it in this Mac's Keychain. Failed validation leaves the existing connection unchanged. Chromium may request Safe Storage Keychain access; Safari may need Full Disk Access. External sign-in does not share the embedded web view's session. Google authentication stays in the normal browser in accordance with [Google's embedded-browser OAuth restriction](https://developers.google.com/identity/protocols/oauth2/policies).
 - OpenAI usage connects automatically when Codex or a ChatGPT app with Codex integration is installed and signed in. Its GUI can remain closed.
 - Once connected, each provider updates independently ✨
+
+### Gemini Apps (1.8.0)
+
+Enable Gemini in Settings, then choose **Account → Connect Gemini**, a browser/profile and the Google account slot (first account: 0). Sign in at [Gemini Usage Limits](https://gemini.google.com/usage), then consent and Connect. This reads Gemini web/app subscription limits, not CLI, AI Studio, Cloud or Antigravity quotas. Existing themes and layouts are preserved; three enabled services add a third horizontal column.
+
+Optional automatic reconnection has its **own persisted consent**. On confirmed expiry it reimports only the approved browser/profile/store/account slot, validates usage, then saves to Keychain. It never searches other profiles or automatically approves OS prompts. The top manual-connection checkbox resets when the form reopens; that does not revoke saved automatic consent. Browser logout, additional authentication and denied permissions can still require user action. Google cookies are sensitive credentials, not usage-only tokens: use a trusted personal Mac and never share them in chat or issues. Gemini has no token/cost estimate. See [authentication, recovery and limitations](docs/GEMINI_APPS.md).
 
 ### Notifications and updates (1.7.0)
 
@@ -291,7 +309,7 @@ When you first sign in, ClaudeUsage saves your **claude.ai session cookies in th
 | Codex daily tokens and trend | Account-level daily buckets returned by `account/usage/read` | No |
 | Companion 14-day history | Opt-in `usage-history.json` written by ClaudeUsage | ClaudeUsage's own file |
 
-ClaudeUsage does not scan regular ChatGPT conversations, ChatGPT Classic history, or Codex session content. It uses the current ChatGPT app with Codex integration, a standalone Codex app, or a compatible signed-in Codex executable.
+ClaudeUsage does not read regular ChatGPT conversations or ChatGPT Classic history. The optional local cost scanner aggregates model and per-request usage metadata in Codex logs without retaining conversation content. Quota lookup uses the current ChatGPT app with Codex integration, a standalone Codex app, or a compatible signed-in Codex executable.
 
 ### Today's token status (v1.6.2)
 
@@ -300,7 +318,31 @@ ClaudeUsage does not scan regular ChatGPT conversations, ChatGPT Classic history
 - Only the server bucket matching the Mac's current calendar date counts as today. Older buckets are shown separately with their original dates. Reporting delays or server timezone differences can make token totals update at a different time from quota gauges.
 - Previous-day Claude cache values expire at local midnight. Hourly token changes require the same providers to remain available throughout the interval, so a newly delivered daily total is not mistaken for a burst of activity. These are changes in reported counts, not exact event-time token usage.
 
+### Estimated token cost today (1.8.0)
+
+The **Today's token details** popover and **Usage history** dashboard include Codex and Claude Code estimates in USD without enlarging the existing widgets. The dashboard respects its provider filter, but costs always cover **today**, independently of the chart's time range. Past costs were not stored, so a historical cost chart is not available. This is a **Standard API-rate comparison, not a subscription bill**. Unlike Codex's account-level daily token total, the estimate covers only available local logs on this Mac.
+
+Local history must be enabled. Visible providers are scanned at most every five minutes: Claude's `CLAUDE_CONFIG_DIR/projects` or `~/.claude/projects`, and Codex's `CODEX_HOME` or `~/.codex` (`sessions` and `archived_sessions`). Existing logs can be read without keeping the source app open. Only known models and complete per-request token categories are priced. Unknown models, ambiguous cache-write lifetimes, and legacy Codex cumulative events are excluded, not treated as free usage. No priced records means `—`, not `$0`.
+
+Other devices, cloud sessions, Gemini, speed/region premiums, and tool charges are excluded. Local midnight expires the previous day's result. Prices are bundled, checked on **2026-11-24**. See [calculation and coverage](docs/TOKEN_COST_ESTIMATES.md).
+
 ### What does companion history store?
+
+All three providers wait **60 seconds after the complete refresh finishes** before the next automatic fetch. Manual refresh and connecting a provider can fetch sooner. Local token/cost scans and history samples use a five-minute interval (reset detection can record sooner). Display countdowns update separately without network requests. Hidden providers do not fetch; Gemini HTTP 429 backs off for five minutes. See [performance, Codex HTTP alternatives, mobile and Rust assessment](docs/PERFORMANCE_AND_PORTABILITY.md).
+
+Build 36 fixes a live-reproduced case where a denied usage RPC and an unauthenticated sibling viewer RPC arrived together. Earlier builds misclassified this as a response change and skipped automatic recovery. After installing the fix, the test app reused existing consent to reimport, validate and save the browser session automatically. Permission errors alone still do not trigger recovery, and valid usage takes precedence. This confirms recovery for the reproduced incident, not multi-day or sleep/wake reliability. See [cause and verification scope](docs/GEMINI_APPS.md#mixed-authentication-failure-build-36-2026-11-27).
+
+Development build 34 retains existing Gemini recovery consent when reconnecting the same approved profile/account, without transferring permission to a different source or manual entry. A Keychain read failure is no longer treated as a missing connection; it preserves cached usage and retries on the next poll. The status popover and connection window show the last automatic attempt's timestamp and allowlisted outcome, without recording credentials, response bodies, or account identities. The overnight stall reported on November 26 cannot be conclusively diagnosed from the old build's records; these changes do not establish long-term real-account reliability.
+
+Build 35 labels the top checkbox **This manual connection** (one-time consent) separately from **Automatic reconnection** (persisted opt-in). Reopening the form resets only the former; leaving it unchecked does not revoke existing recovery permission. Sanitized diagnostics now also cover Keychain and request failures before automatic recovery begins. This closes an evidence gap, not a confirmed fix for the recurring manual-reconnect incident reported on November 27.
+
+Gemini's imported session persists in Keychain. Since development build 28, validated usage responses can renew allowed authentication cookies. Development build 30 adds a **separate optional consent checkbox** when connecting: only confirmed expiry can reread the exact selected browser/profile/store and Google account number. Existing connections and manual cookie entry do not opt in automatically. A fresh session must pass a usage check before replacing the saved one. There is no fallback profile search or new browser permission prompt; reads have a ten-second wait limit. Since build 32, only unsuccessful recovery retains the fifteen-minute cooldown; a validated, saved success clears it so a later expiry can recover on the normal polling cycle. Revoke in the connection window, or disconnect. Network errors, HTML, 403 and response changes do not trigger a browser read. Account numbers are slots, not stable identities; reconnect after changing the browser's signed-in accounts/order.
+
+Development build 32 keeps the last successful Gemini reading and its timestamp during recovery. Build 33 moves widget feedback into a fixed-size status button next to Gemini: hover for status and last update, or click for error details and any required reconnect action in a popover. Recovery/failure no longer grows the widget when its displayed quota windows are unchanged. The menu dropdown retains its detailed status. Retained numbers are marked as previous usage, never treated as a fresh history sample or notification observation, and removed on disconnect. Missing data never becomes a fabricated zero. No browser extension or additional credential collection was added.
+
+Development build 31 also recognizes Gemini's **HTTP-200 GraphQL authentication errors** when usage is unavailable. Earlier builds misclassified these as response changes and skipped recovery. Recovery still requires the separate consent; available usage takes precedence over auxiliary errors. The parser-to-recovery path is tested with synthetic responses, and the user subsequently reported successful automatic recovery in the installed app. Long-term session retention and build-32 live behavior remain unverified. See [diagnosis and scope](docs/GEMINI_APPS.md#http-200-authentication-fix-build-31-2026-11-25).
+
+The app does not impose a timed logout. Browser sign-out, additional authentication or revoked access can still require manual sign-in. Multi-day use and sleep/wake remain validation gates; a successful recovery or synthetic tests cannot guarantee indefinite login. Claude sessions are also provider-controlled. Recovery metadata contains the selected source and consent timing, not cookies; credentials remain in Keychain.
 
 - History is **off by default** and starts only after the user enables it in Settings.
 - Percentages, model-limit names and identifiers, daily token totals, and timestamps are kept for up to 14 days at `~/Library/Application Support/ClaudeUsage/usage-history.json`.
@@ -326,7 +368,9 @@ When Spark visibility is off, Spark-specific limits are excluded from the calcul
 | Balanced (default) | 50% or 14%p/h | 75% or 28%p/h | 90% or 45%p/h |
 | Relaxed | 60% or 18%p/h | 82% or 34%p/h | 94% or 52%p/h |
 
-A drop of at least 15 percentage points followed by pressure below 60% produces the Refreshed state for up to 30 minutes. In Auto animation mode, target poses update about every 1.4 seconds while calm and every 0.45 seconds while Focused or Refreshed, with only 0.16 to 0.25 seconds of smooth transition depending on state. Lively uses 0.25-second updates; Still performs no continuous rendering.
+A drop of at least 15 percentage points followed by pressure below 60% produces the Refreshed state for up to 30 minutes. In 1.8.0 development build 29, **Mimo** reuses the existing artwork as textures and animates limbs, eyes and typing hands with Core Animation, without per-frame SwiftUI layout. Auto requests up to 24fps and Lively up to 30fps; macOS determines actual frame delivery. Still, Reduce Motion and hiding the widget remain supported. Other built-in companions retain their existing low-cadence pose updates.
+
+In the same Release/Aura horizontal-widget Focused fixture, average Auto-mode app CPU fell from 10.305% to 2.314%. This is a 12-second UI-only sample with account fetching disabled, not a whole-system power result or a guarantee across Macs. See [measurement conditions and limits](docs/PERFORMANCE_AND_PORTABILITY.md).
 
 > **Performance note:** On 2026-07-10, a 12-second horizontal-widget render-path sample on this Mac measured the installed v1.3.2 at about 31% average and 46.4% peak CPU. The v1.4.0 Release UI harness measured 1.5% average and 3.6% peak in Auto/Calm. The latter disabled account synchronization to isolate UI cost, so real usage varies with refresh activity and hardware.
 
@@ -409,7 +453,7 @@ xcodebuild -project ClaudeUsage.xcodeproj -scheme ClaudeUsage build
 
 ```bash
 ./scripts/build-dmg.sh
-# → build/ClaudeUsage-1.7.2.dmg (supports Intel + Apple Silicon)
+# → build/ClaudeUsage-1.8.0.dmg (supports Intel + Apple Silicon)
 ```
 
 ### Regenerate icon

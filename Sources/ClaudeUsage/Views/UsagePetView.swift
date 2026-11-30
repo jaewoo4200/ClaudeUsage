@@ -10,7 +10,7 @@ struct PetSummaryCard: View {
         let tokens = theme.current.tokens
         let snapshot = vm.historySnapshot(includingSpark: settings.showOpenAISparkLimits)
         let trend = settings.usageHistoryEnabled
-            ? history.trend(showClaude: settings.showClaude, showCodex: settings.showCodex) : .empty
+            ? history.trend(showClaude: settings.showClaude, showCodex: settings.showCodex, showGemini: settings.showGemini) : .empty
         let companion = settings.companionKind
         let mood = PetMood.resolve(
             snapshot: snapshot,
@@ -99,7 +99,7 @@ struct WidgetMimoCompanion: View {
         let tokens = theme.current.tokens
         let snapshot = vm.historySnapshot(includingSpark: settings.showOpenAISparkLimits)
         let trend = settings.usageHistoryEnabled
-            ? history.trend(showClaude: settings.showClaude, showCodex: settings.showCodex) : .empty
+            ? history.trend(showClaude: settings.showClaude, showCodex: settings.showCodex, showGemini: settings.showGemini) : .empty
         let companion = settings.companionKind
         let mood = PetMood.resolve(
             snapshot: snapshot,
@@ -311,22 +311,18 @@ struct MimoAvatar: View {
                 size: size,
                 time: reduceMotion ? 0 : animationTime
             )
+        } else if kind == .mimo, !reduceMotion, animationActive, animationMode != .still {
+            MimoLayerCharacter(mood: mood, pressure: pressure, theme: theme,
+                               stateColor: stateColor, size: size, mode: animationMode)
         } else if !reduceMotion,
                   animationActive,
                   let interval = animationMode.updateInterval(for: mood) {
             TimelineView(.periodic(from: .now, by: interval)) { context in
                 let elapsed = context.date.timeIntervalSinceReferenceDate
                 let tick = Int(elapsed / interval)
-                CompanionCharacter(
-                    kind: kind,
-                    mood: mood,
-                    pressure: pressure,
-                    theme: theme,
-                    tokens: tokens,
-                    stateColor: stateColor,
-                    size: size,
-                    time: TimeInterval(tick) * interval
-                )
+                CompanionCharacter(kind: kind, mood: mood, pressure: pressure, theme: theme,
+                                   tokens: tokens, stateColor: stateColor, size: size,
+                                   time: TimeInterval(tick) * interval)
                 .animation(
                     .easeInOut(duration: animationMode.transitionDuration(for: mood)),
                     value: tick
@@ -371,36 +367,9 @@ struct MimoCharacter: View {
             MimoArm(size: size, color: tokens.accentSecondary, angle: pose.rightArm)
                 .offset(x: size * 0.27, y: size * 0.035)
 
-            Capsule()
-                .fill(levelColor.opacity(0.7))
-                .frame(width: size * 0.105, height: size * 0.25)
-                .offset(x: -size * 0.29, y: -size * 0.035)
-            Capsule()
-                .fill(tokens.accentSecondary.opacity(0.7))
-                .frame(width: size * 0.105, height: size * 0.25)
-                .offset(x: size * 0.29, y: -size * 0.035)
-
-            RoundedRectangle(cornerRadius: size * 0.18, style: .continuous)
-                .fill(theme.iconGradient)
-                .frame(width: size * 0.56, height: size * 0.58)
-                .overlay(
-                    RoundedRectangle(cornerRadius: size * 0.18, style: .continuous)
-                        .stroke(Color.white.opacity(0.28), lineWidth: max(0.8, size * 0.014))
-                )
-                .offset(y: size * 0.005)
-
-            RoundedRectangle(cornerRadius: size * 0.10, style: .continuous)
-                .fill(Color(red: 0.055, green: 0.071, blue: 0.11))
-                .frame(width: size * 0.43, height: size * 0.25)
-                .overlay(
-                    MimoExpression(
-                        mood: mood,
-                        color: stateColor,
-                        size: size,
-                        eyeShift: size * pose.eyeShift,
-                        blinkScale: pose.blinkScale
-                    )
-                )
+            MimoShell(theme: theme, size: size, levelColor: levelColor)
+            MimoExpression(mood: mood, color: stateColor, size: size,
+                           eyeShift: size * pose.eyeShift, blinkScale: pose.blinkScale)
                 .offset(y: -size * 0.07)
 
             if mood == .focused {
@@ -431,12 +400,40 @@ struct MimoCharacter: View {
     }
 }
 
-private struct MimoLaptop: View {
+struct MimoShell: View {
+    let theme: ThemeKind
+    let size: CGFloat
+    let levelColor: Color
+
+    var body: some View {
+        ZStack {
+            Capsule().fill(levelColor.opacity(0.7))
+                .frame(width: size * 0.105, height: size * 0.25)
+                .offset(x: -size * 0.29, y: -size * 0.035)
+            Capsule().fill(theme.tokens.accentSecondary.opacity(0.7))
+                .frame(width: size * 0.105, height: size * 0.25)
+                .offset(x: size * 0.29, y: -size * 0.035)
+            RoundedRectangle(cornerRadius: size * 0.18, style: .continuous)
+                .fill(theme.iconGradient)
+                .frame(width: size * 0.56, height: size * 0.58)
+                .overlay(RoundedRectangle(cornerRadius: size * 0.18, style: .continuous)
+                    .stroke(Color.white.opacity(0.28), lineWidth: max(0.8, size * 0.014)))
+                .offset(y: size * 0.005)
+            RoundedRectangle(cornerRadius: size * 0.10, style: .continuous)
+                .fill(Color(red: 0.055, green: 0.071, blue: 0.11))
+                .frame(width: size * 0.43, height: size * 0.25)
+                .offset(y: -size * 0.07)
+        }.frame(width: size, height: size)
+    }
+}
+
+struct MimoLaptop: View {
     let size: CGFloat
     let leftHandColor: Color
     let rightHandColor: Color
     let screenAccent: Color
     let time: TimeInterval
+    var showsHands = true
 
     var body: some View {
         let leftTap = CGFloat(sin(time * 7.2)) * size * 0.012
@@ -476,20 +473,22 @@ private struct MimoLaptop: View {
             MimoKeyboardDeck(size: size, accent: screenAccent)
                 .offset(y: size * 0.055)
 
-            Circle()
-                .fill(leftHandColor)
-                .frame(width: size * 0.09, height: size * 0.09)
-                .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 0.6))
-                .offset(x: -size * 0.16, y: size * 0.015 + leftTap)
+            if showsHands {
+                hand(color: leftHandColor)
+                    .offset(x: -size * 0.16, y: size * 0.015 + leftTap)
 
-            Circle()
-                .fill(rightHandColor)
-                .frame(width: size * 0.09, height: size * 0.09)
-                .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 0.6))
-                .offset(x: size * 0.16, y: size * 0.015 + rightTap)
+                hand(color: rightHandColor)
+                    .offset(x: size * 0.16, y: size * 0.015 + rightTap)
+            }
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+    }
+
+    func hand(color: Color) -> some View {
+        Circle().fill(color)
+            .frame(width: size * 0.09, height: size * 0.09)
+            .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 0.6))
     }
 }
 
@@ -527,7 +526,7 @@ private struct MimoKeyboardDeck: View {
     }
 }
 
-private struct MimoArm: View {
+struct MimoArm: View {
     let size: CGFloat
     let color: Color
     let angle: Double
@@ -547,7 +546,7 @@ private struct MimoArm: View {
     }
 }
 
-private struct MimoLeg: View {
+struct MimoLeg: View {
     let size: CGFloat
     let color: Color
     let angle: Double
@@ -569,7 +568,7 @@ private struct MimoLeg: View {
     }
 }
 
-private struct MimoPose {
+struct MimoPose {
     let leftArm: Double
     let rightArm: Double
     let leftLeg: Double
@@ -651,7 +650,7 @@ private struct MimoPose {
     }
 }
 
-private struct MimoActionMark: View {
+struct MimoActionMark: View {
     let mood: PetMood
     let color: Color
     let size: CGFloat
@@ -681,7 +680,7 @@ private struct MimoActionMark: View {
     }
 }
 
-private struct MimoExpression: View {
+struct MimoExpression: View {
     let mood: PetMood
     let color: Color
     let size: CGFloat
@@ -690,13 +689,17 @@ private struct MimoExpression: View {
 
     var body: some View {
         VStack(spacing: max(1, size * 0.025)) {
-            HStack(spacing: size * 0.105) {
-                eye(mirrored: false)
-                eye(mirrored: true)
-            }
-            .offset(x: eyeShift)
-            .scaleEffect(x: 1, y: blinkScale, anchor: .center)
+            eyes
+                .offset(x: eyeShift)
+                .scaleEffect(x: 1, y: blinkScale, anchor: .center)
             mouth
+        }
+    }
+
+    var eyes: some View {
+        HStack(spacing: size * 0.105) {
+            eye(mirrored: false)
+            eye(mirrored: true)
         }
     }
 
@@ -722,7 +725,7 @@ private struct MimoExpression: View {
     }
 
     @ViewBuilder
-    private var mouth: some View {
+    var mouth: some View {
         switch mood {
         case .waiting, .focused:
             Circle().fill(color).frame(width: size * 0.028, height: size * 0.028)

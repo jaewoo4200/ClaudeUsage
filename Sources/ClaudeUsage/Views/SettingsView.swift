@@ -73,6 +73,7 @@ struct SettingsView: View {
                     VStack(spacing: 8) {
                         ClaudeAccountRow()
                         OpenAIAccountRow()
+                        GeminiAccountRow()
                     }
                     .padding(.horizontal, 20)
                     .padding(.bottom, 20)
@@ -203,21 +204,34 @@ struct WidgetSettingsRow: View {
                     Text("separate_widgets".l)
                         .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(t.textTertiary)
-                    HStack(spacing: 8) {
+                    VStack(spacing: 8) {
+                        if settings.showClaude {
                         separateProviderToggle(
                             title: "show_claude_widget".l,
                             provider: .claude,
                             isOn: $settings.separateClaudeWidgetEnabled,
                             isLastEnabled: settings.separateClaudeWidgetEnabled
-                                && !settings.separateOpenAIWidgetEnabled
+                                && !(settings.showCodex && settings.separateOpenAIWidgetEnabled)
+                                && !(settings.showGemini && settings.separateGeminiWidgetEnabled)
                         )
+                        }
+                        if settings.showCodex {
                         separateProviderToggle(
                             title: "show_openai_widget".l,
                             provider: .codex,
                             isOn: $settings.separateOpenAIWidgetEnabled,
                             isLastEnabled: settings.separateOpenAIWidgetEnabled
-                                && !settings.separateClaudeWidgetEnabled
+                                && !(settings.showClaude && settings.separateClaudeWidgetEnabled)
+                                && !(settings.showGemini && settings.separateGeminiWidgetEnabled)
                         )
+                        }
+                        if settings.showGemini {
+                            separateProviderToggle(title: "Gemini", provider: .gemini,
+                                isOn: $settings.separateGeminiWidgetEnabled,
+                                isLastEnabled: settings.separateGeminiWidgetEnabled
+                                    && !(settings.showClaude && settings.separateClaudeWidgetEnabled)
+                                    && !(settings.showCodex && settings.separateOpenAIWidgetEnabled))
+                        }
                     }
                 }
                 .padding(10)
@@ -344,7 +358,7 @@ struct CompanionSettingsRow: View {
     var body: some View {
         let tokens = theme.current.tokens
         let trend = settings.usageHistoryEnabled
-            ? history.trend(showClaude: settings.showClaude, showCodex: settings.showCodex) : .empty
+            ? history.trend(showClaude: settings.showClaude, showCodex: settings.showCodex, showGemini: settings.showGemini) : .empty
         let snapshot = vm.historySnapshot(includingSpark: settings.showOpenAISparkLimits)
         let mood = PetMood.resolve(
             snapshot: snapshot,
@@ -591,9 +605,11 @@ struct ServiceVisibilityRow: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 chip(.claude, title: "Claude", isOn: $settings.showClaude,
-                     locked: settings.showClaude && !settings.showCodex, tokens: t)
+                     locked: settings.showClaude && settings.visibleProviders.count == 1, tokens: t)
                 chip(.codex, title: "Codex", isOn: $settings.showCodex,
-                     locked: settings.showCodex && !settings.showClaude, tokens: t)
+                     locked: settings.showCodex && settings.visibleProviders.count == 1, tokens: t)
+                chip(.gemini, title: "Gemini", isOn: $settings.showGemini,
+                     locked: settings.showGemini && settings.visibleProviders.count == 1, tokens: t)
             }
             Text("services_desc".l)
                 .font(.system(size: 11))
@@ -618,7 +634,7 @@ struct ServiceVisibilityRow: View {
                     .font(.system(size: locked ? 10 : 13, weight: .bold))
                     .foregroundStyle(isOn.wrappedValue ? Color.white.opacity(locked ? 0.7 : 1) : t.textTertiary)
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 8)
             .padding(.vertical, 9)
             .frame(maxWidth: .infinity)
             .background(isOn.wrappedValue ? t.accent : t.bgSecondary)

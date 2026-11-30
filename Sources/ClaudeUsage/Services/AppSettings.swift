@@ -213,7 +213,7 @@ final class AppSettings: ObservableObject {
     static let widgetAlwaysOnTopChanged = Notification.Name("widgetAlwaysOnTopChanged")
     static let widgetConfigurationChanged = Notification.Name("widgetConfigurationChanged")
     static let appearanceChanged = Notification.Name("appearanceChanged")
-    /// 표시할 서비스(Claude·Codex)가 바뀜. 꺼진 서비스는 화면에서 빠지고 사용량도 가져오지 않는다.
+    /// 꺼진 서비스는 화면에서 빠지고 사용량도 가져오지 않는다.
     static let providerVisibilityChanged = Notification.Name("providerVisibilityChanged")
 
     private let topKey = "widgetAlwaysOnTop"
@@ -229,6 +229,14 @@ final class AppSettings: ObservableObject {
     private let mimoAnimationModeKey = "mimoAnimationMode"
     private let showClaudeKey = "providerClaudeVisible"
     private let showCodexKey = "providerCodexVisible"
+    private let showGeminiKey = "providerGeminiVisible"
+
+    @Published var separateGeminiWidgetEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(separateGeminiWidgetEnabled, forKey: "separateGeminiWidgetEnabled")
+            NotificationCenter.default.post(name: Self.widgetConfigurationChanged, object: nil)
+        }
+    }
 
     @Published var widgetAlwaysOnTop: Bool {
         didSet {
@@ -308,10 +316,10 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(automaticUpdateChecks, forKey: "automaticUpdateChecks") }
     }
 
-    /// 표시할 서비스. 둘 다 끌 수는 없다(마지막 하나를 끄려 하면 다시 켠다).
+    /// 마지막으로 표시 중인 서비스를 끄려 하면 다시 켠다.
     @Published var showClaude: Bool {
         didSet {
-            guard showClaude || showCodex else { showClaude = true; return }
+            guard showClaude || showCodex || showGemini else { showClaude = true; return }
             UserDefaults.standard.set(showClaude, forKey: showClaudeKey)
             postProviderVisibilityChange(old: oldValue, new: showClaude)
         }
@@ -319,24 +327,36 @@ final class AppSettings: ObservableObject {
 
     @Published var showCodex: Bool {
         didSet {
-            guard showClaude || showCodex else { showCodex = true; return }
+            guard showClaude || showCodex || showGemini else { showCodex = true; return }
             UserDefaults.standard.set(showCodex, forKey: showCodexKey)
             postProviderVisibilityChange(old: oldValue, new: showCodex)
         }
     }
 
-    /// 켜 둔 서비스 (Claude, Codex 순)
-    var visibleProviders: [WidgetProvider] {
-        [showClaude ? .claude : nil, showCodex ? .openAI : nil].compactMap { $0 }
+    @Published var showGemini: Bool {
+        didSet {
+            guard showClaude || showCodex || showGemini else { showGemini = true; return }
+            UserDefaults.standard.set(showGemini, forKey: showGeminiKey)
+            postProviderVisibilityChange(old: oldValue, new: showGemini)
+        }
     }
 
-    /// 서비스를 하나만 켰으면 그 서비스, 둘 다 켰으면 nil
+    /// Stable provider order across all widget layouts.
+    var visibleProviders: [WidgetProvider] {
+        [showClaude ? .claude : nil, showCodex ? .openAI : nil, showGemini ? .gemini : nil].compactMap { $0 }
+    }
+
+    /// 서비스를 하나만 켰으면 그 서비스, 여러 개면 nil
     var onlyVisibleProvider: WidgetProvider? {
         visibleProviders.count == 1 ? visibleProviders.first : nil
     }
 
     func isVisible(_ provider: WidgetProvider) -> Bool {
-        provider == .claude ? showClaude : showCodex
+        switch provider {
+        case .claude: return showClaude
+        case .openAI: return showCodex
+        case .gemini: return showGemini
+        }
     }
 
     private func postProviderVisibilityChange(old: Bool, new: Bool) {
@@ -346,6 +366,10 @@ final class AppSettings: ObservableObject {
     }
 
     init() {
+        let storedShowGemini = UserDefaults.standard.bool(forKey: showGeminiKey)
+        showGemini = storedShowGemini
+        separateGeminiWidgetEnabled = UserDefaults.standard.object(forKey: "separateGeminiWidgetEnabled") == nil
+            ? true : UserDefaults.standard.bool(forKey: "separateGeminiWidgetEnabled")
         widgetBreakdownPinned = UserDefaults.standard.bool(forKey: "widgetBreakdownPinned")
         usageAlertsEnabled = UserDefaults.standard.bool(forKey: "usageAlertsEnabled")
         resetAlertsEnabled = UserDefaults.standard.bool(forKey: "resetAlertsEnabled")
@@ -417,12 +441,12 @@ final class AppSettings: ObservableObject {
             self.mimoAnimationMode = .automatic
         }
 
-        // 표시할 서비스: 처음엔 둘 다. 저장값이 둘 다 꺼져 있으면(있어선 안 되는 상태) 둘 다 켠다.
+        // Existing installs keep Claude/Codex; Gemini requires explicit opt-in.
         let storedShowClaude = UserDefaults.standard.object(forKey: showClaudeKey) == nil
             ? true : UserDefaults.standard.bool(forKey: showClaudeKey)
         let storedShowCodex = UserDefaults.standard.object(forKey: showCodexKey) == nil
             ? true : UserDefaults.standard.bool(forKey: showCodexKey)
-        let noneShown = !storedShowClaude && !storedShowCodex
+        let noneShown = !storedShowClaude && !storedShowCodex && !storedShowGemini
         self.showClaude = storedShowClaude || noneShown
         self.showCodex = storedShowCodex || noneShown
     }

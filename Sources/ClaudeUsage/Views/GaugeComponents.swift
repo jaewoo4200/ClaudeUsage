@@ -266,6 +266,7 @@ struct GaugeProviderHeader<Icon: View>: View {
     var status: String = ""
     let tokens: DesignTokens
     var compact = false
+    var statusAccessory: AnyView? = nil
     @ViewBuilder let icon: () -> Icon
 
     var body: some View {
@@ -282,14 +283,19 @@ struct GaugeProviderHeader<Icon: View>: View {
                     .foregroundStyle(nameColor)
                     .lineLimit(1)
                     .fixedSize()
-                // 각도 기호처럼: 점의 윗선을 대문자 윗선보다 1pt 위에 둔다
-                Circle()
-                    .fill(isLoaded ? tokens.statusDot : tokens.textTertiary)
-                    .frame(width: dot, height: dot)
-                    .alignmentGuide(.firstTextBaseline) { _ in nameCap + 1 }
+                if let statusAccessory {
+                    statusAccessory
+                        .alignmentGuide(.firstTextBaseline) { _ in nameCap + 1 }
+                } else {
+                    // 각도 기호처럼: 점의 윗선을 대문자 윗선보다 1pt 위에 둔다
+                    Circle()
+                        .fill(isLoaded ? tokens.statusDot : tokens.textTertiary)
+                        .frame(width: dot, height: dot)
+                        .alignmentGuide(.firstTextBaseline) { _ in nameCap + 1 }
+                }
             }
             .help(status)
-            .accessibilityElement(children: .ignore)
+            .accessibilityElement(children: statusAccessory == nil ? .ignore : .contain)
             .accessibilityLabel(status.isEmpty ? name : "\(name), \(status)")
             .gaugeCapCentered(nameCap)
             Spacer(minLength: 8)

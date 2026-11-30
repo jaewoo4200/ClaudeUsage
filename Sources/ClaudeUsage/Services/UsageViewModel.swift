@@ -38,9 +38,26 @@ final class UsageViewModel: ObservableObject {
 
     @Published var state: State = .loading
     @Published var openAIState: OpenAIState = .loading
+    enum GeminiState: Equatable {
+        case needsLogin, loading, loaded(GeminiUsageData), error(String)
+        case reconnecting(GeminiUsageData?)
+        case stale(GeminiUsageData, message: String, loginRequired: Bool)
+        var isLoaded: Bool { if case .loaded = self { return true }; return false }
+    }
+    @Published var geminiState: GeminiState = .needsLogin
+    @Published var geminiLastUpdated: Date?
+    @Published private(set) var geminiRecoverySource: GeminiRecoverySource?
+    @Published private(set) var geminiRecoveryAttempt: GeminiRecoveryAttempt?
+    @Published private(set) var geminiRefreshFailure: GeminiRefreshFailure?
+    private let geminiConnection: GeminiConnectionManager
+    private let now: () -> Date
+    private var geminiConnectionGeneration = UUID()
+    private var geminiRetryAfter: Date?
     @Published var lastUpdated: Date?
     @Published var openAILastUpdated: Date?
     @Published var claudeLocalTokenUsage: ClaudeLocalTokenUsage?
+    @Published var codexLocalCost: TokenCostEstimate?
+    private var lastCodexCostFetchAt: Date?
     @Published var isRefreshing: Bool = false
 
     private var refreshTask: Task<Void, Never>?
@@ -51,8 +68,103 @@ final class UsageViewModel: ObservableObject {
     /// 설정 > 표시할 서비스. 꺼진 서비스는 가져오지 않고, 합계·Mimo·기록에서도 뺀다.
     private var showsClaude: Bool { AppSettings.shared.showClaude }
     private var showsCodex: Bool { AppSettings.shared.showCodex }
+    private var showsGemini: Bool { AppSettings.shared.showGemini }
 
-    init(autoStart: Bool = true) {
+    var geminiUsage: GeminiUsageData? {
+        switch geminiState {
+        case .loaded(let usage), .stale(let usage, _, _): return usage
+        case .reconnecting(let usage): return usage
+        default: return nil
+        }
+    }
+
+    var geminiStatusText: String {
+        switch geminiState {
+        case .loaded: return "logged_in".l
+        case .loading: return "loading".l
+        case .reconnecting: return "gemini_reconnecting".l
+        case .stale: return "gemini_stale".l
+        case .error: return "load_failed".l
+        case .needsLogin: return "gemini_connect".l
+        }
+    }
+
+    var geminiLastUpdatedText: String? {
+        geminiLastUpdated.map { date in
+            String(format: "gemini_last_updated".l,
+                   date.formatted(.dateTime.month().day().hour().minute()
+                    .locale(Locale(identifier: LanguageStore.shared.current.rawValue))))
+        }
+    }
+
+    var geminiStatusHelp: String {
+        (["Gemini · \(geminiStatusText)"] + [geminiLastUpdatedText].compactMap { $0 }).joined(separator: "\n")
+    }
+
+    var geminiMenuBarValue: String {
+        if let value = geminiUsage?.primaryUtilization { return "\(Int(value.rounded()))%" }
+        switch geminiState {
+        case .loading, .reconnecting: return "…"
+        case .error, .stale: return "!"
+        case .needsLogin, .loaded: return "—"
+        }
+    }
+
+    var geminiDisplayMetrics: [UsageDisplayMetric] {
+        guard let usage = geminiUsage else { return [] }
+        return [("five_hour", usage.fiveHour, false), ("seven_day", usage.weekly, true)].compactMap { id, window, weekly in
+            guard let window else { return nil }
+            return UsageDisplayMetric(id: id, title: id.l, utilization: window.utilization,
+                                      resetsAt: window.resetsAt, isWeekly: weekly)
+        }
+    }
+
+    func connectGemini(cookie: String, accountIndex: Int, recoverySource: GeminiRecoverySource? = nil) async throws {
+        let generation = UUID()
+        geminiConnectionGeneration = generation
+        let result = try await geminiConnection.connect(cookie: cookie, accountIndex: accountIndex, recoverySource: recoverySource)
+        guard generation == geminiConnectionGeneration, !Task.isCancelled else { throw CancellationError() }
+        geminiRecoverySource = geminiConnection.recoverySource
+        geminiRecoveryAttempt = geminiConnection.recoveryAttempt
+        geminiRefreshFailure = geminiConnection.refreshFailure
+        geminiRetryAfter = nil
+        geminiState = .loaded(result.usage)
+        geminiLastUpdated = now()
+        AppSettings.shared.showGemini = true
+    }
+
+    func disableGeminiRecovery() {
+        geminiConnectionGeneration = UUID()
+        geminiConnection.disableRecovery()
+        geminiRecoverySource = nil
+        geminiRecoveryAttempt = nil
+        geminiRetryAfter = nil
+        if case .reconnecting(let usage) = geminiState {
+            geminiState = usage.map { .stale($0, message: GeminiUsageError.authExpired.message, loginRequired: true) }
+                ?? .needsLogin
+        }
+    }
+
+    @discardableResult
+    func disconnectGemini() -> Bool {
+        geminiConnectionGeneration = UUID()
+        let cleared = geminiConnection.disconnect()
+        geminiRefreshFailure = nil
+        geminiRecoverySource = nil
+        geminiRecoveryAttempt = nil
+        geminiState = cleared ? .needsLogin : .error("gemini_keychain_remove_error".l)
+        geminiLastUpdated = nil
+        geminiRetryAfter = cleared ? nil : .distantFuture
+        UsageNotifications.shared.forget(.gemini)
+        return cleared
+    }
+
+    init(autoStart: Bool = true, geminiConnection: GeminiConnectionManager? = nil, now: @escaping () -> Date = Date.init) {
+        self.now = now
+        self.geminiConnection = geminiConnection ?? GeminiConnectionManager()
+        geminiRecoverySource = self.geminiConnection.recoverySource
+        geminiRecoveryAttempt = self.geminiConnection.recoveryAttempt
+        geminiRefreshFailure = self.geminiConnection.refreshFailure
         let isRunningTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         if autoStart && !isRunningTests {
             bootstrap()
@@ -299,17 +411,20 @@ final class UsageViewModel: ObservableObject {
             claudeTodayTokens: showsClaude ? claudeLocalTokenUsage?.tokens(on: now) : nil,
             openAITodayTokens: showsCodex ? openAIUsage?.tokenActivity?.tokens(on: now) : nil,
             claudeModelCounters: showsClaude ? claudeModelCounters : [],
-            openAIModelCounters: showsCodex ? openAIModelCounters : []
+            openAIModelCounters: showsCodex ? openAIModelCounters : [],
+            geminiFiveHour: showsGemini && geminiState.isLoaded ? geminiUsage?.fiveHour?.utilization : nil,
+            geminiWeekly: showsGemini && geminiState.isLoaded ? geminiUsage?.weekly?.utilization : nil
         )
     }
 
     var hasAnyLoadedProvider: Bool {
-        (showsClaude && state.isLoaded) || (showsCodex && openAIState.isLoaded)
+        (showsClaude && state.isLoaded) || (showsCodex && openAIState.isLoaded) || (showsGemini && geminiState.isLoaded)
     }
 
     var highestPrimaryUtilization: Double {
         [showsClaude ? claudePrimaryUtilization : nil,
-         showsCodex && openAIState.isLoaded ? openAIPrimaryUtilization : nil]
+         showsCodex && openAIState.isLoaded ? openAIPrimaryUtilization : nil,
+         showsGemini ? geminiUsage?.primaryUtilization : nil]
             .compactMap { $0 }
             .max() ?? 0
     }
@@ -377,20 +492,24 @@ final class UsageViewModel: ObservableObject {
 
         let shouldRecordHistory = AppSettings.shared.usageHistoryEnabled
         let shouldCollectClaudeTokens = shouldRecordHistory && showsClaude
+        let shouldCollectCodexCost = shouldRecordHistory && showsCodex
         // 꺼진 서비스는 가져오지 않는다(네트워크 요청·Codex 실행 없음)
         async let claudeFetch: Void = fetchClaudeIfShown()
         async let openAIFetch: Void = fetchOpenAIIfShown()
+        async let geminiFetch: Void = fetchGeminiIfShown()
         async let localTokenFetch: ClaudeLocalTokenUsage? = fetchLocalClaudeTokens(enabled: shouldCollectClaudeTokens)
-        let (_, _, localTokens) = await (claudeFetch, openAIFetch, localTokenFetch)
+        async let localCostFetch: TokenCostEstimate? = fetchLocalCodexCost(enabled: shouldCollectCodexCost)
+        let (_, _, _, localTokens, localCost) = await (claudeFetch, openAIFetch, geminiFetch, localTokenFetch, localCostFetch)
 
-        claudeLocalTokenUsage = localTokens
+        claudeLocalTokenUsage = AppSettings.shared.usageHistoryEnabled && showsClaude ? localTokens : nil
+        codexLocalCost = AppSettings.shared.usageHistoryEnabled && showsCodex ? localCost : nil
         if shouldRecordHistory {
             UsageHistoryStore.shared.record(currentHistorySnapshot)
         }
     }
 
     private func fetchLocalClaudeTokens(enabled: Bool) async -> ClaudeLocalTokenUsage? {
-        guard enabled else { return nil }
+        guard enabled else { lastLocalTokenFetchAt = nil; return nil }
         let now = Date()
         if let lastLocalTokenFetchAt,
            Calendar.current.isDate(lastLocalTokenFetchAt, inSameDayAs: now),
@@ -402,6 +521,16 @@ final class UsageViewModel: ObservableObject {
         return usage
     }
 
+    private func fetchLocalCodexCost(enabled: Bool) async -> TokenCostEstimate? {
+        guard enabled else { lastCodexCostFetchAt = nil; return nil }
+        let now = Date()
+        if let lastCodexCostFetchAt, Calendar.current.isDate(lastCodexCostFetchAt, inSameDayAs: now),
+           now.timeIntervalSince(lastCodexCostFetchAt) < 5 * 60 { return codexLocalCost }
+        let value = await CodexLocalCostService.fetch(now: now)
+        lastCodexCostFetchAt = now
+        return value
+    }
+
     private func fetchClaudeIfShown() async {
         guard showsClaude else { return }
         await fetchClaude()
@@ -410,6 +539,62 @@ final class UsageViewModel: ObservableObject {
     private func fetchOpenAIIfShown() async {
         guard showsCodex else { return }
         await fetchOpenAI()
+    }
+
+    func fetchGeminiIfShown() async {
+        guard showsGemini else { return }
+        guard geminiRetryAfter.map({ $0 <= now() }) ?? true else { return }
+        let previousState = geminiState
+        let cachedUsage = geminiUsage
+        if case .needsLogin = geminiState { geminiState = .loading }
+        let generation = geminiConnectionGeneration
+        var recoveryStarted = false
+        defer {
+            if generation == geminiConnectionGeneration {
+                geminiRecoveryAttempt = geminiConnection.recoveryAttempt
+                geminiRefreshFailure = geminiConnection.refreshFailure
+            }
+            if recoveryStarted, generation == geminiConnectionGeneration, case .reconnecting = geminiState {
+                geminiState = cachedUsage.map {
+                    .stale($0, message: "gemini_refresh_interrupted".l, loginRequired: false)
+                } ?? previousState
+            }
+        }
+        do {
+            let result = try await geminiConnection.fetch(onRecoveryStarted: { [weak self] in
+                guard let self, !Task.isCancelled, self.showsGemini,
+                      generation == self.geminiConnectionGeneration else { return }
+                recoveryStarted = true
+                self.geminiRecoveryAttempt = self.geminiConnection.recoveryAttempt
+                self.geminiState = .reconnecting(cachedUsage)
+            }) { AppSettings.shared.showGemini }
+            guard !Task.isCancelled, showsGemini, generation == geminiConnectionGeneration else { return }
+            geminiRecoverySource = geminiConnection.recoverySource
+            guard let result else {
+                geminiState = .needsLogin
+                geminiLastUpdated = nil
+                return
+            }
+            geminiRetryAfter = nil
+            geminiState = .loaded(result.usage)
+            geminiLastUpdated = now()
+            await UsageNotifications.shared.success(provider: .gemini, metrics: geminiDisplayMetrics)
+        } catch {
+            guard !Task.isCancelled, showsGemini, generation == geminiConnectionGeneration else { return }
+            if error is CancellationError { return }
+            geminiRecoverySource = geminiConnection.recoverySource
+            let failure = error as? GeminiUsageError ?? .network
+            if failure == .rateLimited { geminiRetryAfter = now().addingTimeInterval(5 * 60) }
+            if failure == .automaticReconnectNeedsAction {
+                geminiRetryAfter = (geminiRecoverySource?.lastAttemptAt ?? now())
+                    .addingTimeInterval(GeminiConnectionManager.recoveryCooldown)
+            }
+            let loginRequired = failure == .authExpired || failure == .automaticReconnectNeedsAction
+                || failure == .storedSessionMissing
+            geminiState = cachedUsage.map { .stale($0, message: failure.message, loginRequired: loginRequired) }
+                ?? .error(failure.message)
+            await UsageNotifications.shared.failure(provider: .gemini, loginRequired: loginRequired)
+        }
     }
 
     private func fetchClaude() async {

@@ -34,6 +34,7 @@ enum UsageHistoryProviderScope: String, CaseIterable, Identifiable {
     case all
     case claude
     case codex
+    case gemini
 
     var id: String { rawValue }
 
@@ -43,6 +44,7 @@ enum UsageHistoryProviderScope: String, CaseIterable, Identifiable {
         case .all: return "history_scope_all".l
         case .claude: return "history_scope_claude".l
         case .codex: return "history_scope_codex".l
+        case .gemini: return "Gemini"
         }
     }
 
@@ -51,6 +53,7 @@ enum UsageHistoryProviderScope: String, CaseIterable, Identifiable {
         case .all: return true
         case .claude: return provider == .claude
         case .codex: return provider == .codex
+        case .gemini: return provider == .gemini
         }
     }
 }
@@ -81,6 +84,7 @@ struct UsageHistoryDashboardView: View {
         switch settings.onlyVisibleProvider {
         case .claude: return .claude
         case .openAI: return .codex
+        case .gemini: return .gemini
         case nil: return scope
         }
     }
@@ -95,6 +99,7 @@ struct UsageHistoryDashboardView: View {
             header(tokens: tokens)
             Divider().background(tokens.divider)
 
+            ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 controls
                 summary(samples: samples, tokens: tokens)
@@ -115,8 +120,18 @@ struct UsageHistoryDashboardView: View {
                 }
                 .font(.system(size: 11, weight: .medium))
                 .fixedSize(horizontal: false, vertical: true)
+
+                Divider()
+                TodayTokenCostSection(includesClaude: activeScope.includes(.claude),
+                                      includesCodex: activeScope.includes(.codex))
+                    .foregroundStyle(tokens.textPrimary)
+                Text("history_cost_today_only".l)
+                    .font(.system(size: 10))
+                    .foregroundStyle(tokens.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(22)
+            }
         }
         .frame(minWidth: 640, minHeight: 480)
         .background(tokens.bg)
@@ -253,12 +268,14 @@ struct UsageHistoryDashboardView: View {
                 .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
                 .interpolationMethod(.linear)
 
-                PointMark(
-                    x: .value("Time", point.timestamp),
-                    y: .value("Usage", point.utilization)
-                )
-                .foregroundStyle(by: .value("Series", point.seriesLabel))
-                .symbolSize(points.count < 80 ? 14 : 0)
+                if points.count < 80 {
+                    PointMark(
+                        x: .value("Time", point.timestamp),
+                        y: .value("Usage", point.utilization)
+                    )
+                    .foregroundStyle(by: .value("Series", point.seriesLabel))
+                    .symbolSize(14)
+                }
             }
             .chartYScale(domain: 0...100)
             .chartYAxis {
@@ -272,13 +289,21 @@ struct UsageHistoryDashboardView: View {
                 }
             }
             .chartXAxis {
-                AxisMarks(values: .automatic(desiredCount: 6)) {
+                AxisMarks(values: .automatic(desiredCount: 5)) { value in
                     AxisGridLine().foregroundStyle(tokens.divider.opacity(0.7))
-                    AxisValueLabel()
+                    AxisValueLabel {
+                        if let date = value.as(Date.self) {
+                            if range == .hour || range == .day {
+                                Text(date, format: .dateTime.hour().minute())
+                            } else {
+                                Text(date, format: .dateTime.month(.twoDigits).day())
+                            }
+                        }
+                    }
                 }
             }
             .chartLegend(position: .bottom, alignment: .leading, spacing: 12)
-            .frame(minHeight: 245)
+            .frame(height: 245)
         }
     }
 
@@ -308,6 +333,10 @@ struct UsageHistoryDashboardView: View {
     private func chartPoints(from samples: [UsageHistorySample]) -> [UsageHistoryChartPoint] {
         samples.flatMap { sample in
             var points: [UsageHistoryChartPoint] = []
+            appendPoint(value: sample.geminiFiveHour, timestamp: sample.timestamp, id: "gemini-five-hour",
+                        label: "Gemini · \("five_hour".l)", provider: .gemini, to: &points)
+            appendPoint(value: sample.geminiWeekly, timestamp: sample.timestamp, id: "gemini-weekly",
+                        label: "Gemini · \("seven_day".l)", provider: .gemini, to: &points)
             appendPoint(
                 value: sample.claudeFiveHour,
                 timestamp: sample.timestamp,
@@ -414,6 +443,9 @@ struct UsageHistoryDashboardView: View {
     ) -> Double? {
         let snapshot = sample.snapshot
         var values: [Double] = []
+        if scope.includes(.gemini) {
+            values.append(contentsOf: [snapshot.geminiFiveHour, snapshot.geminiWeekly].compactMap { $0 })
+        }
 
         if scope.includes(.claude) {
             values.append(contentsOf: [snapshot.claudeFiveHour, snapshot.claudeWeekly].compactMap { $0 })

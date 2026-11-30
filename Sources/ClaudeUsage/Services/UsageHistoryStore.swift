@@ -49,12 +49,12 @@ final class UsageHistoryStore: ObservableObject {
 
     func trend(
         now: Date = Date(), window: TimeInterval = 60 * 60,
-        showClaude: Bool = true, showCodex: Bool = true
+        showClaude: Bool = true, showCodex: Bool = true, showGemini: Bool = true
     ) -> UsageTrend {
         let cutoff = now.addingTimeInterval(-window)
         var recent = samples.filter { $0.timestamp >= cutoff && $0.timestamp <= now }
             .map { UsageHistorySample(timestamp: $0.timestamp,
-                                      snapshot: $0.snapshot.visible(showClaude: showClaude, showCodex: showCodex)) }
+                                      snapshot: $0.snapshot.visible(showClaude: showClaude, showCodex: showCodex, showGemini: showGemini)) }
         guard !recent.isEmpty else { return .empty }
         recent.sort { $0.timestamp < $1.timestamp }
 

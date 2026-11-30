@@ -39,6 +39,10 @@ private struct DashboardDropdown: View {
                     if settings.showCodex {
                         OpenAIProviderSection()
                     }
+                    if settings.showGemini {
+                        if settings.showClaude || settings.showCodex { Divider().background(tokens.divider) }
+                        GeminiProviderSection()
+                    }
                 }
                 .padding(.trailing, 2)
                 // 빛 번짐(헤일로·오라)이 스크롤 영역 경계에서 잘리지 않도록, 스크롤 영역을 바깥 여백까지 넓히고
@@ -184,32 +188,50 @@ private struct OpenAIProviderSection: View {
     }
 }
 
+private struct GeminiProviderSection: View {
+    @EnvironmentObject var vm: UsageViewModel
+    @EnvironmentObject var theme: ThemeStore
+
+    var body: some View {
+        VStack(spacing: 12) {
+            ProviderHeaderSection(title: "Gemini", status: vm.geminiStatusText,
+                                  isOpenAI: false, planDisplayName: vm.geminiUsage?.planDisplayName, brand: .gemini,
+                                  isCurrent: vm.geminiState.isLoaded)
+            if vm.geminiUsage != nil {
+                GaugeMetricList(metrics: vm.geminiDisplayMetrics, theme: theme.current)
+            }
+            if !vm.geminiState.isLoaded {
+                GeminiConnectionStatus()
+            }
+        }
+    }
+}
+
 private struct ProviderHeaderSection: View {
     let title: String
     let status: String
     let isOpenAI: Bool
     let planDisplayName: String?
+    var brand: ProviderBrand? = nil
+    var isCurrent: Bool? = nil
+    private var provider: ProviderBrand { brand ?? (isOpenAI ? .codex : .claude) }
 
     @EnvironmentObject var theme: ThemeStore
 
     var body: some View {
         if theme.current.isLegacy {
-            LegacyProviderHeader(provider: isOpenAI ? .codex : .claude, plan: planDisplayName,
-                                 status: status, theme: theme.current)
+            LegacyProviderHeader(provider: provider, plan: planDisplayName,
+                                 status: status, theme: theme.current, isCurrent: isCurrent)
         } else {
             GaugeProviderHeader(
                 name: title,
-                nameColor: isOpenAI ? ProviderNameColor.codex : ProviderNameColor.claude,
+                nameColor: provider.nameColor,
                 plan: planDisplayName,
-                isLoaded: planDisplayName != nil,
+                isLoaded: isCurrent ?? (planDisplayName != nil),
                 status: status,
                 tokens: theme.current.tokens
             ) {
-                if isOpenAI {
-                    CodexProviderIcon(size: 28)
-                } else {
-                    ClaudeProviderIcon(size: 28)
-                }
+                ProviderBrandIcon(provider: provider, size: 28)
             }
         }
     }

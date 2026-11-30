@@ -10,6 +10,7 @@ struct UsagePressureSource: Equatable {
     enum Provider: String, Equatable {
         case claude
         case codex
+        case gemini
     }
 
     let id: String
@@ -29,6 +30,8 @@ struct UsageHistorySnapshot: Equatable {
     let openAITodayTokens: Int64?
     let claudeModelCounters: [UsageHistoryCounter]
     let openAIModelCounters: [UsageHistoryCounter]
+    let geminiFiveHour: Double?
+    let geminiWeekly: Double?
 
     init(
         claudeFiveHour: Double?,
@@ -40,7 +43,9 @@ struct UsageHistorySnapshot: Equatable {
         claudeTodayTokens: Int64?,
         openAITodayTokens: Int64?,
         claudeModelCounters: [UsageHistoryCounter] = [],
-        openAIModelCounters: [UsageHistoryCounter] = []
+        openAIModelCounters: [UsageHistoryCounter] = [],
+        geminiFiveHour: Double? = nil,
+        geminiWeekly: Double? = nil
     ) {
         self.claudeFiveHour = claudeFiveHour
         self.claudeWeekly = claudeWeekly
@@ -52,6 +57,8 @@ struct UsageHistorySnapshot: Equatable {
         self.openAITodayTokens = openAITodayTokens
         self.claudeModelCounters = claudeModelCounters.filter { $0.id != "seven_day_breakdown" }
         self.openAIModelCounters = openAIModelCounters
+        self.geminiFiveHour = geminiFiveHour
+        self.geminiWeekly = geminiWeekly
     }
 
     var pressure: Double? {
@@ -60,6 +67,8 @@ struct UsageHistorySnapshot: Equatable {
 
     var pressureSource: UsagePressureSource? {
         var sources: [UsagePressureSource] = []
+        appendPressureSource(value: geminiFiveHour, id: "gemini-five-hour", label: "Gemini 5-hour", provider: .gemini, to: &sources)
+        appendPressureSource(value: geminiWeekly, id: "gemini-weekly", label: "Gemini weekly", provider: .gemini, to: &sources)
         appendPressureSource(
             value: claudeFiveHour,
             id: "claude-five-hour",
@@ -138,7 +147,7 @@ struct UsageHistorySnapshot: Equatable {
 
     var hasUsage: Bool { pressure != nil }
 
-    func visible(showClaude: Bool, showCodex: Bool) -> UsageHistorySnapshot {
+    func visible(showClaude: Bool, showCodex: Bool, showGemini: Bool = true) -> UsageHistorySnapshot {
         UsageHistorySnapshot(
             claudeFiveHour: showClaude ? claudeFiveHour : nil,
             claudeWeekly: showClaude ? claudeWeekly : nil,
@@ -149,7 +158,9 @@ struct UsageHistorySnapshot: Equatable {
             claudeTodayTokens: showClaude ? claudeTodayTokens : nil,
             openAITodayTokens: showCodex ? openAITodayTokens : nil,
             claudeModelCounters: showClaude ? claudeModelCounters : [],
-            openAIModelCounters: showCodex ? openAIModelCounters : []
+            openAIModelCounters: showCodex ? openAIModelCounters : [],
+            geminiFiveHour: showGemini ? geminiFiveHour : nil,
+            geminiWeekly: showGemini ? geminiWeekly : nil
         )
     }
 
@@ -179,6 +190,8 @@ struct UsageHistorySample: Codable, Equatable, Identifiable {
     let openAITodayTokens: Int64?
     let claudeModelCounters: [UsageHistoryCounter]?
     let openAIModelCounters: [UsageHistoryCounter]?
+    let geminiFiveHour: Double?
+    let geminiWeekly: Double?
 
     var id: Date { timestamp }
 
@@ -194,6 +207,8 @@ struct UsageHistorySample: Codable, Equatable, Identifiable {
         openAITodayTokens = snapshot.openAITodayTokens
         claudeModelCounters = snapshot.claudeModelCounters.isEmpty ? nil : snapshot.claudeModelCounters
         openAIModelCounters = snapshot.openAIModelCounters.isEmpty ? nil : snapshot.openAIModelCounters
+        geminiFiveHour = snapshot.geminiFiveHour
+        geminiWeekly = snapshot.geminiWeekly
     }
 
     var snapshot: UsageHistorySnapshot {
@@ -207,7 +222,9 @@ struct UsageHistorySample: Codable, Equatable, Identifiable {
             claudeTodayTokens: claudeTodayTokens,
             openAITodayTokens: openAITodayTokens,
             claudeModelCounters: claudeModelCounters ?? [],
-            openAIModelCounters: openAIModelCounters ?? []
+            openAIModelCounters: openAIModelCounters ?? [],
+            geminiFiveHour: geminiFiveHour,
+            geminiWeekly: geminiWeekly
         )
     }
 }

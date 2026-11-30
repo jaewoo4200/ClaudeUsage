@@ -2,6 +2,8 @@
 
 Last reviewed: 2026-07-14
 
+Implementation addendum, 2026-11-24: the macOS 1.8.0 development build also estimates Standard API token costs from local Claude Code and Codex request metadata, under the same history opt-in. It does not retain transcripts, request IDs or a cost ledger, and does not make new provider calls. This is not actual billing and has explicitly partial coverage; see [Token cost estimates](TOKEN_COST_ESTIMATES.md). Gemini's separately consented web-session access is described in [Gemini Apps](GEMINI_APPS.md). The provider-policy assessment below remains dated July 14, not a new legal review.
+
 This document describes what ClaudeUsage reads and stores, and records the current provider-policy assessment. It is a technical assessment, not legal advice.
 
 ## What the history feature stores
