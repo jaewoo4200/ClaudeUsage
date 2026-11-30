@@ -24,6 +24,7 @@ struct TodayTokensView: View {
     var body: some View {
         let summary = vm.todayTokenSummary(localCollectionEnabled: settings.usageHistoryEnabled)
         let tokens = theme.current.tokens
+        ScrollView {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 Text("widget_today_tokens".l).font(.system(size: 14, weight: .bold))
@@ -39,6 +40,9 @@ struct TodayTokensView: View {
             }
             if summary.codex != .hidden {
                 providerRow("Codex", source: "today_tokens_codex_source".l, state: summary.codex)
+            }
+            if settings.showGemini {
+                providerRow("Gemini", source: "gemini_tokens_not_reported".l, state: .unavailable)
             }
 
             if summary.codex == .pending {
@@ -58,10 +62,13 @@ struct TodayTokensView: View {
                         .monospacedDigit()
                 }
             }
+            Divider()
+            TodayTokenCostSection()
         }
         .foregroundStyle(tokens.textPrimary)
         .padding(16)
-        .frame(width: 310)
+        }
+        .frame(width: 310, height: 520)
         .background(tokens.bg)
     }
 
@@ -81,6 +88,64 @@ struct TodayTokensView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+struct TodayTokenCostSection: View {
+    var includesClaude = true
+    var includesCodex = true
+    @EnvironmentObject var vm: UsageViewModel
+    @EnvironmentObject var settings: AppSettings
+    @EnvironmentObject var theme: ThemeStore
+    @EnvironmentObject var language: LanguageStore
+
+    var body: some View {
+        let now = Date()
+        let enabled = settings.usageHistoryEnabled
+        let showsClaude = includesClaude && settings.showClaude
+        let showsCodex = includesCodex && settings.showCodex
+        let claude = enabled && showsClaude ? vm.claudeLocalTokenUsage?.estimatedCost?.current(on: now) : nil
+        let codex = enabled && showsCodex ? vm.codexLocalCost?.current(on: now) : nil
+        let amounts = [claude?.availableUSD, codex?.availableUSD].compactMap { $0 }
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("today_cost_title".l).font(.system(size: 13, weight: .semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Text(TokenCostEstimate.display(amounts.isEmpty ? nil : amounts.reduce(0, +)))
+                    .font(.system(size: 12, weight: .semibold)).monospacedDigit().fixedSize()
+            }
+            if showsCodex { costRow("Codex", estimate: codex) }
+            if showsClaude { costRow("Claude Code", estimate: claude) }
+            Text(enabled ? "today_cost_coverage".l : "today_cost_disabled".l)
+                .font(.system(size: 10)).foregroundStyle(theme.current.tokens.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("today_cost_explanation".l)
+                .font(.system(size: 10)).foregroundStyle(theme.current.tokens.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 12) {
+                Link("OpenAI", destination: TokenCostPricing.openAIURL)
+                Link("Anthropic", destination: TokenCostPricing.anthropicURL)
+            }.font(.system(size: 10))
+            Text(String(format: "today_cost_price_date".l, TokenCostPricing.checkedAt))
+                .font(.system(size: 9)).foregroundStyle(theme.current.tokens.textTertiary)
+        }
+        .accessibilityIdentifier("today-token-cost-section")
+    }
+
+    private func costRow(_ title: String, estimate: TokenCostEstimate?) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Text(title)
+                Spacer(minLength: 8)
+                Text(TokenCostEstimate.display(estimate?.availableUSD)).monospacedDigit().fixedSize()
+            }.font(.system(size: 11))
+            if let estimate, estimate.unpricedRecords > 0 || estimate.incompleteScan {
+                Text(String(format: "today_cost_partial".l, estimate.pricedRecords, estimate.unpricedRecords))
+                    .font(.system(size: 9)).foregroundStyle(theme.current.tokens.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }
 

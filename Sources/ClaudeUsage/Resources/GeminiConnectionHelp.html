@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Gemini - ClaudeUsage</title>
+<style>
+body { font: 16px/1.65 system-ui, sans-serif; max-width: 760px; margin: 48px auto; padding: 0 24px; }
+h1 { font-size: 28px; } h2 { font-size: 20px; margin-top: 36px; }
+li { margin: 12px 0; } code { overflow-wrap: anywhere; }
+a { color: #4886e8; } p, li { overflow-wrap: anywhere; }
+</style>
+<h1>Gemini 웹·앱 구독 연결</h1>
+<p>이 연결은 Gemini Apps 구독 한도용입니다. Gemini CLI, AI Studio, API 사용량과는 별개입니다.</p>
+<ol>
+<li>연결 창에서 Chrome, Edge, Brave, Safari 중 사용하는 브라우저와 프로필을 선택합니다. <strong>선택한 브라우저에서 로그인</strong>을 눌러 <a href="https://gemini.google.com/usage">Gemini 사용량 페이지</a>에 직접 로그인합니다. Safari의 프로필은 Safari에서도 확인하세요.</li>
+<li>앱으로 돌아와 세션 접근에 동의하고 <strong>로그인 연결</strong>을 누릅니다. 프로필이 없으면 새로고침 아이콘을 누릅니다. 여러 계정은 페이지 주소의 <code>authuser</code> 또는 <code>/u/N/</code> 번호를 선택합니다. 첫 계정은 0입니다.</li>
+<li>macOS가 Chrome 계열의 Safe Storage 키체인 접근을 물으면 내용을 확인하고 직접 허용합니다. Safari는 전체 디스크 접근 권한이 필요할 수 있습니다. 권한을 거부하면 다른 프로필을 자동 시도하지 않습니다.</li>
+</ol>
+<h2>고급: 수동 입력이 필요한 경우</h2>
+<p>일반 연결에는 개발자 도구가 필요 없습니다. 브라우저 저장소가 지원되지 않는 환경에서만 아래 대체 방법을 사용하세요. 자동화 브라우저나 앱 안의 Google 로그인을 위해 보안 설정을 낮추지 마세요.</p>
+<ol>
+<li>개발자 도구의 <strong>Network</strong>를 열고 페이지를 새로고침합니다. <code>executeQuery</code> 요청 중 <code>GEMINI_WEB_GRAPHQL</code> 경로와 <code>query_signature</code>가 있는 사용량 요청을 선택합니다.</li>
+<li><strong>Request Headers → Cookie</strong>의 값만 복사합니다. 전체 cURL, 응답 본문, 비밀번호는 복사하지 마세요.</li>
+<li>ClaudeUsage의 <strong>Gemini 연결</strong> 창 보안 입력란에 직접 붙여넣습니다. 여러 Google 계정을 사용한다면 요청의 <code>authuser</code> 또는 <code>X-Goog-AuthUser</code>와 동일한 계정 번호를 선택합니다. 첫 계정은 0입니다.</li>
+<li><strong>고급: 세션 직접 입력</strong>을 펼쳐 입력하고 저장·조회에 동의한 뒤 <strong>로그인 연결</strong>을 누릅니다. 성공한 뒤 클립보드에 다른 일반 텍스트를 복사하여 세션 값을 지워 주세요.</li>
+</ol>
+<h2>세션 보안</h2>
+<p>Google 로그인 쿠키는 민감한 계정 자격 증명입니다. 채팅, 이슈, 스크린샷에 포함하거나 다른 사람에게 보내지 마세요. 사용량 전용 권한을 가진 토큰이 아니므로 신뢰하는 개인 Mac에서만 연결하세요.</p>
+<p>기본적으로 동의 후 연결을 누를 때만 지정한 프로필의 세션을 읽습니다. 별도의 자동 재연결 선택 항목에 동의한 경우에는 만료가 확인됐을 때 같은 브라우저·프로필·저장소·Google 계정 번호에서 다시 가져올 수 있습니다. 새 세션의 사용량 조회를 검증한 뒤에만 키체인에 저장합니다. 다른 프로필을 탐색하거나 새 권한 창을 요청·자동 승인하지 않으며, 실패한 자동 시도는 최소 15분 간격으로 제한됩니다.</p>
+<p>인증 쿠키는 Gemini 고정 HTTPS 엔드포인트에만 보내며 연결 이후 브라우저 창은 닫아도 됩니다. 브라우저 자체 로그아웃·추가 인증·접근 거부에는 직접 연결이 필요합니다. 로그인 계정이나 순서를 바꿨다면 계정 번호를 확인하고 다시 연결하세요. 자동 재연결은 연결 창에서 끌 수 있고, 연결 해제 시 동의와 저장된 Gemini 세션을 삭제합니다. 수동 쿠키 입력에는 자동 재연결이 적용되지 않습니다.</p>
+<p>이 기능은 Google의 공식 외부용 API가 아닙니다. Google이 웹 응답을 변경하면 업데이트가 필요할 수 있습니다. 조회 실패는 0%로 표시하지 않습니다. Google은 토큰 수를 제공하지 않아 오늘 토큰 합계에는 Claude·Codex만 포함됩니다.</p>
+<hr>
+<section lang="en">
+<h2>Connect Gemini Apps</h2>
+<ol>
+<li>Choose Chrome, Edge, Brave, or Safari and a profile in the connection window. Select <strong>Sign in in selected browser</strong>, then sign in at <a href="https://gemini.google.com/usage">Gemini Usage Limits</a>. Check the profile in Safari separately.</li>
+<li>Return, review consent, and select <strong>Connect session</strong>. Refresh profiles if needed. Match the account index to <code>authuser</code> or <code>/u/N/</code> in your page URL (first account: 0).</li>
+<li>macOS may request browser Safe Storage Keychain permission. Safari may require Full Disk Access. No other profile is tried if access fails. Do not weaken browser security.</li>
+</ol>
+<h2>Advanced manual fallback</h2>
+<ol>
+<li>Open Developer Tools → Network, reload, and select the usage <code>executeQuery</code> request under <code>GEMINI_WEB_GRAPHQL</code>.</li>
+<li>Copy only its Request Headers → Cookie value. Paste it directly into ClaudeUsage's secure Gemini connection field, never into a chat or issue. Match the account index to <code>authuser</code>/<code>X-Goog-AuthUser</code> (the first account is 0).</li>
+<li>Expand Advanced: enter session manually, review consent, select Connect session, then replace the clipboard contents with ordinary text.</li>
+</ol>
+<p>The Google session is a sensitive account credential, not a narrowly scoped quota token. Only successfully validated sessions are stored in this Mac's Keychain. The browser can be closed afterward; reconnect when the session expires. Disconnect removes the saved Gemini session. This uses an internal web endpoint and may need compatibility updates. CLI/API quotas and Gemini token counts are not included.</p>
+</section>
+</html>

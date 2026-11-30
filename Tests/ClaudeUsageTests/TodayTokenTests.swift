@@ -165,7 +165,7 @@ final class TodayTokenTests: XCTestCase {
                 host.layoutSubtreeIfNeeded()
                 XCTAssertEqual(host.fittingSize.width, 310, accuracy: 1)
                 XCTAssertGreaterThan(host.fittingSize.height, 150)
-                XCTAssertLessThan(host.fittingSize.height, 360)
+                XCTAssertEqual(host.fittingSize.height, 520, accuracy: 1)
                 let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
                 host.cacheDisplay(in: host.bounds, to: bitmap)
                 let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))

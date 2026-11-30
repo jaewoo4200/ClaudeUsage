@@ -4,6 +4,7 @@ import AppKit
 enum WidgetProvider: String, CaseIterable, Identifiable {
     case claude
     case openAI = "openai"
+    case gemini
 
     var id: String { rawValue }
 
@@ -12,6 +13,15 @@ enum WidgetProvider: String, CaseIterable, Identifiable {
         switch self {
         case .claude: return "claude_short".l
         case .openAI: return "openai_short".l
+        case .gemini: return "Gemini"
+        }
+    }
+
+    var brand: ProviderBrand {
+        switch self {
+        case .claude: return .claude
+        case .openAI: return .codex
+        case .gemini: return .gemini
         }
     }
 }
@@ -20,12 +30,14 @@ enum WidgetPanelKind: String, CaseIterable, Hashable {
     case combined
     case claude
     case openAI = "openai"
+    case gemini
 
     var provider: WidgetProvider? {
         switch self {
         case .combined: return nil
         case .claude: return .claude
         case .openAI: return .openAI
+        case .gemini: return .gemini
         }
     }
 }
@@ -193,9 +205,10 @@ private struct StackedWidget: View {
     var body: some View {
         let tokens = theme.current.tokens
         VStack(alignment: .leading, spacing: 8) {
-            ProviderWidgetSection(provider: .claude, showsHideButton: true)
-            Divider().background(tokens.divider)
-            ProviderWidgetSection(provider: .openAI)
+            ForEach(settings.visibleProviders) { provider in
+                if provider != settings.visibleProviders.first { Divider().background(tokens.divider) }
+                ProviderWidgetSection(provider: provider, showsHideButton: provider == settings.visibleProviders.first)
+            }
             if settings.usagePetEnabled {
                 Divider().background(tokens.divider)
                 WidgetMimoCompanion()
@@ -216,19 +229,19 @@ private struct HorizontalWidget: View {
         let tokens = theme.current.tokens
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 12) {
-                ProviderWidgetSection(provider: .claude, contentWidth: WidgetGaugeWidth.horizontalColumn, showsBreakdown: false)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-
-                Divider().background(tokens.divider)
-
-                VStack(alignment: .leading, spacing: 8) {
-                    ProviderWidgetSection(provider: .openAI, contentWidth: WidgetGaugeWidth.horizontalColumn, showsHideButton: true)
-                    if let breakdown = vm.claudeWeeklyBreakdown {
-                        Divider().background(tokens.divider)
-                        WidgetBreakdownView(breakdown: breakdown)
+                ForEach(settings.visibleProviders) { provider in
+                    if provider != settings.visibleProviders.first { Divider().background(tokens.divider) }
+                    VStack(alignment: .leading, spacing: 8) {
+                        ProviderWidgetSection(provider: provider, contentWidth: WidgetGaugeWidth.horizontalColumn,
+                                              showsBreakdown: false, showsHideButton: provider == settings.visibleProviders.last)
+                        if settings.showClaude, provider == settings.visibleProviders.first(where: { $0 != .claude }),
+                           let breakdown = vm.claudeWeeklyBreakdown {
+                            Divider().background(tokens.divider)
+                            WidgetBreakdownView(breakdown: breakdown)
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
-                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .fixedSize(horizontal: false, vertical: true)
 
@@ -246,7 +259,7 @@ private struct HorizontalWidget: View {
             .fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
-        .frame(width: 480)
+        .frame(width: 480 + CGFloat(max(0, settings.visibleProviders.count - 2)) * 236)
         .widgetPanelSurface(theme.current)
     }
 }
@@ -267,7 +280,7 @@ private struct HorizontalUsageBrief: View {
         let tokens = theme.current.tokens
         let snapshot = vm.historySnapshot(includingSpark: settings.showOpenAISparkLimits)
         let trend = settings.usageHistoryEnabled
-            ? history.trend(showClaude: settings.showClaude, showCodex: settings.showCodex) : .empty
+            ? history.trend(showClaude: settings.showClaude, showCodex: settings.showCodex, showGemini: settings.showGemini) : .empty
 
         let columns = Array(repeating: GridItem(.flexible(), alignment: .leading), count: twoColumns ? 2 : 1)
         LazyVGrid(columns: columns, alignment: .leading, spacing: 4) {
@@ -287,7 +300,7 @@ private struct HorizontalUsageBrief: View {
                 nextResetValue
             }
 
-            if let resetCredits = vm.openAIUsage?.rateLimitResetCredits {
+            if settings.showCodex, let resetCredits = vm.openAIUsage?.rateLimitResetCredits {
                 insightRow(
                     systemName: "ticket",
                     title: "widget_reset_credits".l,
@@ -365,10 +378,11 @@ private struct HorizontalUsageBrief: View {
     }
 
     private func nextResetCandidate(now: Date = Date()) -> ResetCandidate? {
-        let claude = vm.claudeDisplayMetrics.map { ResetCandidate(provider: .claude, metric: $0) }
-        let codex = vm.openAIDisplayMetrics(includingSpark: settings.showOpenAISparkLimits)
+        let claude = (settings.showClaude ? vm.claudeDisplayMetrics : []).map { ResetCandidate(provider: .claude, metric: $0) }
+        let codex = (settings.showCodex ? vm.openAIDisplayMetrics(includingSpark: settings.showOpenAISparkLimits) : [])
             .map { ResetCandidate(provider: .openAI, metric: $0) }
-        return (claude + codex)
+        let gemini = (settings.showGemini ? vm.geminiDisplayMetrics : []).map { ResetCandidate(provider: .gemini, metric: $0) }
+        return (claude + codex + gemini)
             .filter { ($0.metric.resetsAt ?? .distantPast) > now }
             .min { ($0.metric.resetsAt ?? .distantFuture) < ($1.metric.resetsAt ?? .distantFuture) }
     }
@@ -407,6 +421,10 @@ private struct PagedWidget: View {
     @EnvironmentObject var settings: AppSettings
     @State private var selectedProvider: WidgetProvider = .claude
 
+    private var activeProvider: WidgetProvider {
+        settings.visibleProviders.contains(selectedProvider) ? selectedProvider : settings.visibleProviders[0]
+    }
+
     var body: some View {
         let tokens = theme.current.tokens
         VStack(alignment: .leading, spacing: 8) {
@@ -414,12 +432,12 @@ private struct PagedWidget: View {
                 pageButton(systemName: "chevron.left", helpKey: "widget_previous_provider")
                 Spacer()
                 HStack(spacing: 6) {
-                    ForEach(WidgetProvider.allCases) { provider in
+                    ForEach(settings.visibleProviders) { provider in
                         Circle()
-                            .fill(provider == selectedProvider ? tokens.accent : tokens.bgRing)
+                            .fill(provider == activeProvider ? tokens.accent : tokens.bgRing)
                             .frame(width: 6, height: 6)
                     }
-                    Text(selectedProvider.displayName)
+                    Text(activeProvider.displayName)
                         .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(tokens.textTertiary)
                 }
@@ -428,10 +446,10 @@ private struct PagedWidget: View {
                 WidgetHideButton()
             }
 
-            ProviderWidgetSection(provider: selectedProvider)
-                .id(selectedProvider.rawValue)
+            ProviderWidgetSection(provider: activeProvider)
+                .id(activeProvider.rawValue)
                 .transition(.opacity.combined(with: .move(edge: .trailing)))
-                .accessibilityIdentifier("widget-page-\(selectedProvider.rawValue)")
+                .accessibilityIdentifier("widget-page-\(activeProvider.rawValue)")
 
             if settings.usagePetEnabled {
                 Divider().background(tokens.divider)
@@ -446,7 +464,10 @@ private struct PagedWidget: View {
     private func pageButton(systemName: String, helpKey: String) -> some View {
         Button {
             withAnimation(.easeInOut(duration: 0.18)) {
-                selectedProvider = selectedProvider == .claude ? .openAI : .claude
+                let providers = settings.visibleProviders
+                let index = providers.firstIndex(of: activeProvider) ?? 0
+                let step = systemName == "chevron.left" ? -1 : 1
+                selectedProvider = providers[(index + step + providers.count) % providers.count]
             }
         } label: {
             Image(systemName: systemName)
@@ -512,6 +533,15 @@ private struct ProviderWidgetSection: View {
                 } else {
                     EmptyStateInline()
                 }
+            } else if provider == .gemini {
+                if vm.geminiUsage != nil {
+                    metricRows(vm.geminiDisplayMetrics)
+                } else {
+                    Text(vm.geminiStatusText)
+                        .font(.system(size: 11))
+                        .foregroundStyle(theme.current.tokens.textSecondary)
+                        .frame(maxWidth: .infinity, minHeight: 40, maxHeight: 40, alignment: .leading)
+                }
             } else if vm.openAIState.isLoaded, !openAIMetrics.isEmpty {
                 metricRows(openAIMetrics)
             } else {
@@ -547,34 +577,44 @@ private struct ProviderWidgetSection: View {
     @ViewBuilder
     private var providerHeader: some View {
         if theme.current.isLegacy {
-            LegacyProviderHeader(provider: provider == .claude ? .claude : .codex,
-                                 plan: providerPlan, status: "", theme: theme.current, compact: true)
+            LegacyProviderHeader(provider: provider.brand,
+                                 plan: providerPlan, status: "", theme: theme.current, compact: true,
+                                 statusAccessory: geminiStatusAccessory)
         } else {
             GaugeProviderHeader(
                 name: provider.displayName,
-                nameColor: provider == .claude ? ProviderNameColor.claude : ProviderNameColor.codex,
+                nameColor: provider.brand.nameColor,
                 plan: providerPlan,
                 isLoaded: providerIsLoaded,
+                status: provider == .gemini ? vm.geminiStatusText : "",
                 tokens: theme.current.tokens,
-                compact: true
+                compact: true,
+                statusAccessory: geminiStatusAccessory
             ) {
                 providerIcon(size: 18)
             }
         }
     }
 
+    private var geminiStatusAccessory: AnyView? {
+        provider == .gemini ? AnyView(GeminiWidgetStatusButton()) : nil
+    }
+
     private var providerIsLoaded: Bool {
         switch provider {
         case .claude: return vm.snapshot != nil
         case .openAI: return vm.openAIState.isLoaded
+        case .gemini: return vm.geminiState.isLoaded
         }
     }
 
     private var providerPlan: String? {
+        if provider == .gemini { return vm.geminiUsage?.planDisplayName }
         guard providerIsLoaded else { return nil }
         switch provider {
         case .claude: return vm.plan.displayName
         case .openAI: return vm.openAIPlanDisplayName
+        case .gemini: return vm.geminiUsage?.planDisplayName
         }
     }
 
@@ -585,6 +625,8 @@ private struct ProviderWidgetSection: View {
             ClaudeProviderIcon(size: size)
         case .openAI:
             CodexProviderIcon(size: size)
+        case .gemini:
+            ProviderBrandIcon(provider: .gemini, size: size)
         }
     }
 }

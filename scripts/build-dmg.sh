@@ -22,6 +22,7 @@ cd "$PROJECT_ROOT"
 xcodegen
 
 echo "🔨 2/4 Release Universal 빌드 (x86_64 + arm64)"
+# Release tests can leave XCTest bundles in the app; never package those stale products.
 "$DEVELOPER_DIR/usr/bin/xcodebuild" \
     -project "$PROJECT_ROOT/$APP_NAME.xcodeproj" \
     -scheme "$APP_NAME" \
@@ -31,7 +32,7 @@ echo "🔨 2/4 Release Universal 빌드 (x86_64 + arm64)"
     ARCHS="x86_64 arm64" \
     ONLY_ACTIVE_ARCH=NO \
     CODE_SIGNING_ALLOWED=NO \
-    build | tail -5
+    clean build | tail -5
 
 echo "📁 3/4 dmg 스테이징"
 rm -rf "$DMG_STAGING"

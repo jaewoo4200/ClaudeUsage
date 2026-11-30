@@ -16,6 +16,7 @@ final class WidgetResourceTests: XCTestCase {
                         settings.showCodex, settings.widgetBreakdownPinned, theme.current,
                         settings.floatingWidgetVisible)
         let position = UserDefaults.standard.object(forKey: "widget.position")
+        let originalGemini = settings.showGemini
         let delegate = AppDelegate()
         defer {
             delegate.hideWidget()
@@ -26,6 +27,7 @@ final class WidgetResourceTests: XCTestCase {
             settings.usageHistoryEnabled = original.4
             settings.showClaude = true
             settings.showCodex = original.6
+            settings.showGemini = originalGemini
             settings.showClaude = original.5
             settings.widgetBreakdownPinned = original.7
             theme.current = original.8
@@ -39,8 +41,10 @@ final class WidgetResourceTests: XCTestCase {
         settings.usageHistoryEnabled = false
         settings.showClaude = true
         settings.showCodex = true
+        settings.showGemini = false
         settings.widgetBreakdownPinned = false
-        theme.current = .daangn
+        theme.current = ProcessInfo.processInfo.environment["CLAUDE_USAGE_PROFILE_THEME"]
+            .flatMap(ThemeKind.init(rawValue:)) ?? .daangn
         let vm = UsageViewModel(autoStart: false)
         let now = Date()
         vm.state = .loaded(AccountSnapshot(
@@ -55,7 +59,15 @@ final class WidgetResourceTests: XCTestCase {
                 secondaryWindow: .init(usedPercent: 28, resetAt: nil, resetAfterSeconds: 400_000, limitWindowSeconds: 604_800)
             ), codeReviewRateLimit: nil, additionalRateLimits: []
         ))
-        delegate.showWidget(viewModel: vm)
+        measureCPU(phase: "opening-\(theme.current.rawValue)", duration: 3) {
+            delegate.showWidget(viewModel: vm)
+        }
+        func mimoViews(in view: NSView) -> [MimoLayerView] {
+            (view as? MimoLayerView).map { [$0] } ?? view.subviews.flatMap { mimoViews(in: $0) }
+        }
+        let content = try XCTUnwrap(delegate.widgetWindows[.combined]?.contentView)
+        let animatedMimo = try XCTUnwrap(mimoViews(in: content).first)
+        XCTAssertNotNil(animatedMimo.parts[.leftHand]?.animation(forKey: "transform.translation.y"))
         if let value = ProcessInfo.processInfo.environment["CLAUDE_USAGE_PREVIEW_SECONDS"],
            let duration = Double(value), duration > 0 {
             let panel = try XCTUnwrap(delegate.widgetWindows[.combined])
@@ -74,12 +86,13 @@ final class WidgetResourceTests: XCTestCase {
     }
 
     @MainActor
-    private func measureCPU(phase: String) {
+    private func measureCPU(phase: String, duration: TimeInterval = 12, action: () -> Void = {}) {
         RunLoop.main.run(until: Date().addingTimeInterval(1))
         var before = rusage(), after = rusage()
         getrusage(RUSAGE_SELF, &before)
         let start = ProcessInfo.processInfo.systemUptime
-        RunLoop.main.run(until: Date().addingTimeInterval(12))
+        action()
+        RunLoop.main.run(until: Date().addingTimeInterval(duration))
         let elapsed = ProcessInfo.processInfo.systemUptime - start
         getrusage(RUSAGE_SELF, &after)
         func seconds(_ value: timeval) -> Double { Double(value.tv_sec) + Double(value.tv_usec) / 1_000_000 }

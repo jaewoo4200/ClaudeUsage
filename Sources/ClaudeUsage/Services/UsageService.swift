@@ -33,12 +33,6 @@ enum UsageService {
         let url = URL(string: "\(baseURL)/api/organizations")!
         let (data, response) = try await request(url: url, cookie: cookie)
         try checkStatus(response: response)
-        #if DEBUG
-        if let raw = String(data: data, encoding: .utf8) {
-            print("[Usage] /organizations: \(raw.prefix(3000))")
-            fflush(stdout)
-        }
-        #endif
         return try selectOrganization(data: data, cookie: cookie)
     }
 
@@ -60,20 +54,9 @@ enum UsageService {
         let url = URL(string: "\(baseURL)/api/organizations/\(orgId)/usage")!
         let (data, response) = try await request(url: url, cookie: cookie)
         try checkStatus(response: response)
-        #if DEBUG
-        if let raw = String(data: data, encoding: .utf8) {
-            print("[Usage] /usage RAW: \(raw)")
-            fflush(stdout)
-        }
-        #endif
         do {
             return try UsageData.decode(from: data)
         } catch {
-            #if DEBUG
-            print("[Usage] decode error: \(error)")
-            print("[Usage] raw response: \(String(data: data, encoding: .utf8) ?? "<binary>")")
-            fflush(stdout)
-            #endif
             // Graceful fallback: 일부 필드만이라도 추출
             // 이미 UsageData의 모든 필드가 optional이라 여기 도달했다는 건
             // 응답 자체가 JSON 아니거나 최상위 구조가 다른 경우

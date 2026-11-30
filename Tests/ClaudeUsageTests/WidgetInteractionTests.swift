@@ -3,7 +3,7 @@ import SwiftUI
 import XCTest
 @testable import ClaudeUsage
 
-final class WidgetInteractionTests: XCTestCase {
+final class WidgetInteractionTests: TwoProviderWidgetTestCase {
     @MainActor
     private final class DragSpyPanel: FloatingPanel {
         var dragEvents: [NSEvent] = []
@@ -168,6 +168,60 @@ final class WidgetInteractionTests: XCTestCase {
     private func hideButtons(in view: NSView) -> [NSButton] {
         let own = (view as? NSButton).flatMap { $0.identifier?.rawValue == "widget-hide" ? $0 : nil }
         return (own.map { [$0] } ?? []) + view.subviews.flatMap(hideButtons)
+    }
+
+    @MainActor
+    func testGeminiStatusOpensPopoverWithoutResizingFloatingWidget() throws {
+        let settings = AppSettings.shared
+        let theme = ThemeStore()
+        let savedPet = settings.usagePetEnabled
+        defer { settings.usagePetEnabled = savedPet }
+        settings.usagePetEnabled = false
+        let vm = UsageViewModel(autoStart: false)
+        vm.geminiState = .stale(.init(fiveHour: nil, weekly: .init(utilization: 34, resetsAt: nil),
+                                     subscriptionTier: "TIER1"),
+                                message: GeminiUsageError.automaticReconnectNeedsAction.message, loginRequired: true)
+        vm.geminiLastUpdated = Date()
+        let history = UsageHistoryStore(fileURL: URL(fileURLWithPath: "/private/tmp/ClaudeUsage-popover-history.json"))
+        for kind in ThemeKind.allCases {
+            theme.current = kind
+            let panel = panel()
+            defer { panel.orderOut(nil); panel.contentView = nil }
+            let host = NSHostingView(rootView: WidgetView(provider: .gemini).environmentObject(vm)
+                .environmentObject(settings).environmentObject(theme).environmentObject(LanguageStore.shared)
+                .environmentObject(history))
+            panel.contentView = host
+            host.layoutSubtreeIfNeeded()
+            panel.resizeToContent(host.fittingSize)
+            panel.orderFrontRegardless()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            let frame = panel.frame
+            let button = try XCTUnwrap(statusButton(in: host))
+            XCTAssertEqual(button.toolTip, vm.geminiStatusHelp)
+            XCTAssertEqual(button.accessibilityLabel(), "gemini_connection_status".l)
+            let coordinator = try XCTUnwrap(button.target as? GeminiWidgetStatusControl.Coordinator)
+            button.performClick(nil)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            XCTAssertTrue(coordinator.popover.isShown, "\(kind): clicking status must show its details outside the widget")
+            let details = try XCTUnwrap(coordinator.popover.contentViewController?.view)
+            XCTAssertEqual(coordinator.popover.contentSize.width, 280, accuracy: 1)
+            XCTAssertTrue(details.window?.isVisible == true)
+            let popoverView = try XCTUnwrap(details.window?.contentView)
+            let bitmap = try XCTUnwrap(popoverView.bitmapImageRepForCachingDisplay(in: popoverView.bounds))
+            popoverView.cacheDisplay(in: popoverView.bounds, to: bitmap)
+            try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(
+                to: URL(fileURLWithPath: "/private/tmp/ClaudeUsage-build33-popover-\(kind.rawValue).png"))
+            XCTAssertEqual(panel.frame, frame)
+            XCTAssertFalse(panel.isDraggingWidget)
+            button.performClick(nil)
+            XCTAssertFalse(coordinator.popover.isShown)
+        }
+    }
+
+    @MainActor
+    private func statusButton(in view: NSView) -> NSButton? {
+        if let button = view as? NSButton, button.identifier?.rawValue == "gemini-widget-status" { return button }
+        return view.subviews.lazy.compactMap(statusButton).first
     }
 
     func testCountdownStopsWithoutDateOrAfterReset() {

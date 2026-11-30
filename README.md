@@ -2,7 +2,7 @@
   <b>🇰🇷 한국어</b> · <a href="README.en.md">🇺🇸 English</a>
 </div>
 
-# Claude + Codex Usage
+# ClaudeUsage
 
 <p align="center">
   <picture>
@@ -12,37 +12,37 @@
 </p>
 
 <p align="center">
-  <b>Claude와 Codex 사용량을 한눈에 — macOS 메뉴바 + 떠다니는 위젯</b>
+  <b>Claude·Codex·Gemini 사용량을 한눈에 — macOS 메뉴바 + 떠다니는 위젯</b>
 </p>
 
 <p align="center">
   <img alt="macOS" src="https://img.shields.io/badge/macOS-13.0%2B-blue">
   <img alt="SwiftUI" src="https://img.shields.io/badge/SwiftUI-Native-orange">
   <img alt="Universal" src="https://img.shields.io/badge/Universal-Intel%20%2B%20Apple%20Silicon-brightgreen">
-  <img alt="Size" src="https://img.shields.io/badge/dmg-4.8MB-blueviolet">
+  <img alt="Size" src="https://img.shields.io/badge/dmg-6.5MB-blueviolet">
 </p>
 
 <p align="center">
-  <b>👉 <a href="https://jaewoo4200.github.io/ClaudeUsage/">공식 사이트</a> · <a href="https://github.com/jaewoo4200/ClaudeUsage/releases/download/v1.7.2/ClaudeUsage-1.7.2.dmg">v1.7.2 다운로드</a> · <a href="#-처음-실행할-때-읽어주세요">처음 실행 가이드</a></b>
+  <b>👉 <a href="https://jaewoo4200.github.io/ClaudeUsage/">공식 사이트</a> · <a href="https://github.com/jaewoo4200/ClaudeUsage/releases/download/v1.8.0/ClaudeUsage-1.8.0.dmg">v1.8.0 다운로드</a> · <a href="#-처음-실행할-때-읽어주세요">처음 실행 가이드</a></b>
 </p>
 
 ---
 
 ## ✨ Claude Usage란?
 
-Claude.ai와 ChatGPT/Codex의 사용량을 **메뉴바와 떠다니는 위젯**으로 실시간 확인하는 macOS 앱입니다. 두 서비스의 서버가 제공하는 5시간·주간·모델별 한도를 함께 표시하며, Ultra처럼 5시간 한도가 없는 계정은 실제로 존재하는 한도만 보여줍니다.
+Claude.ai, ChatGPT/Codex, Gemini 웹·앱 구독 사용량을 **메뉴바와 떠다니는 위젯**으로 확인하는 macOS 앱입니다. 각 서버가 제공하는 5시간·주간·모델별 한도를 함께 표시하며, Ultra처럼 5시간 한도가 없는 계정은 실제로 존재하는 한도만 보여줍니다.
 
-- 🤖 **Claude + Codex**: 두 계정 상태를 독립적으로 조회하고 한 화면에 표시
+- 🤖 **Claude + Codex + Gemini**: 켠 서비스의 계정 상태를 독립적으로 조회하고 한 화면에 표시. Gemini는 선택 연결
 - 👁️ **표시할 서비스**: 하나만 쓴다면 다른 쪽을 끄세요. 끈 서비스는 메뉴바·드롭다운·위젯에서 빠지고 조회도 하지 않습니다
 - 🎨 **6가지 테마**: 기존 당근 / 토스 / 하이브리드 유지 + 도넛 / 헤일로 바 / 오라 추가. 이전 테마 선택값도 유지합니다.
-- 🪟 **4가지 위젯 배치**: 세로 / 가로 / 화살표 전환 / Claude·Codex 독립 위젯 중 선택, 끌어서 옮긴 위치를 기억
+- 🪟 **4가지 위젯 배치**: 세로 / 가로 / 화살표 전환 / 서비스별 독립 위젯 중 선택, 끌어서 옮긴 위치를 기억
 - **Claude 주간 사용 구성**: 7일 줄의 "구성"을 펼치면 Claude Code·채팅·Cowork 등의 비중이 게이지 색과 비율로 표시
 - 🧭 **새 모델 자동 대응**: 서버가 내려주는 모델별 한도를 이름 고정 없이 표시하며 GPT-5.3-Codex-Spark는 기본 숨김·선택 표시
 - 🧡 **9종 선택형 펫**: Mimo, Lumi, Kumo, Dot, Navi, Bori, Muru, Tori, Pico 중 하나를 고르고 반응 민감도와 애니메이션 조절
 - 📈 **로컬 사용량 그래프**: 5분 간격 사용량을 이 Mac에만 14일 보관하고 기간·서비스별 추이를 별도 창에서 분석; 기본값은 꺼짐
 - 🪶 **적응형 네이티브 애니메이션**: 편안할 때는 저주기로 움직이고 위젯을 숨기면 렌더링을 멈춰 상시 CPU 사용을 줄임
 - 🌏 **다국어**: 한국어 / English — 즉시 토글
-- 🔄 **60초 자동 새로고침** + 수동 새로고침
+- 🔄 **전체 조회 완료 후 60초 대기** + 수동 새로고침
 - 🌑 **다크 모드** 자동 대응 (시스템 설정 따라감)
 - 💻 **Universal Binary** (Intel + Apple Silicon)
 
@@ -66,6 +66,18 @@ Claude 서버가 제공하는 `seven_day_breakdown`을 **주간 사용량의 서
 Codex는 현재 연동하는 응답에서 한도별 사용률과 계정 단위 일별 토큰을 제공하지만, Claude와 같은 서비스별 구성 비율은 제공하지 않습니다(2026-09-17 확인). Spark 등의 별도 한도 사용률은 전체 사용량에서 차지하는 비중이 아니므로 합산하거나 구성 비율로 바꾸지 않습니다. [OpenAI 공식 App Server 문서](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt)
 
 ## 📸 스크린샷
+
+### 1.8.0: Gemini, 브라우저 연결, 오늘 비용 추정
+
+<p align="center">
+  <img src="docs/assets/releases/1.8.0/widget-horizontal-daangn-ko.png" width="900" alt="Claude·Codex·Gemini 세 서비스를 함께 표시한 1.8.0 가로 위젯 데모">
+</p>
+<p align="center">
+  <img src="docs/assets/releases/1.8.0/widget-gemini-donut-ko.png" width="240" alt="Gemini 전용 도넛 테마 위젯 데모">
+  <img src="docs/assets/releases/1.8.0/cost-today-ko.png" width="400" alt="Claude Code와 Codex 로컬 기록의 오늘 API 요금 기준 추정액 데모">
+</p>
+
+> 실제 앱을 **데모 데이터**로 렌더링했습니다. 개인 계정·대화·인증정보가 아닙니다. 기존 6개 테마와 4개 배치, 설정을 유지하며, Mimo는 움직임을 유지한 채 렌더링 비용을 줄였습니다. 비용은 이 Mac의 확인 가능한 기록만 API 단가로 환산한 값이며 구독 청구액이 아닙니다. [1.8.0 변경 내역](docs/releases/v1.8.0.md)
 
 ### 1.7.2: Ultra와 실제 계정 한도에 맞춘 표시
 
@@ -196,7 +208,7 @@ Codex는 현재 연동하는 응답에서 한도별 사용률과 계정 단위 �
 
 ## 🚀 설치 (사용자)
 
-1. [ClaudeUsage-1.7.2.dmg](https://github.com/jaewoo4200/ClaudeUsage/releases/download/v1.7.2/ClaudeUsage-1.7.2.dmg) 다운로드 ([모든 릴리스](https://github.com/jaewoo4200/ClaudeUsage/releases))
+1. [ClaudeUsage-1.8.0.dmg](https://github.com/jaewoo4200/ClaudeUsage/releases/download/v1.8.0/ClaudeUsage-1.8.0.dmg) 다운로드 ([모든 릴리스](https://github.com/jaewoo4200/ClaudeUsage/releases))
 2. dmg 열기 → `Applications` 폴더로 드래그
 3. 처음 실행 전 ⬇️ [**처음 실행 가이드**](#-처음-실행할-때-읽어주세요)를 꼭 한 번 봐주세요!
 
@@ -235,11 +247,35 @@ xattr -dr com.apple.quarantine /Applications/ClaudeUsage.app
 ### 2) 로그인 + 첫 사용량 조회
 
 - 메뉴바 **[C] 로그인** 클릭 → 앱 안에서는 **이메일로 로그인**을 사용합니다.
-- Google 계정은 **브라우저 로그인 → 고급 세션 연결**을 사용합니다. 기본 브라우저에서 claude.ai에 로그인한 뒤, 개발자 도구의 Cookies에서 본인의 `sessionKey` 값만 보안 입력란에 넣습니다. Chrome/Edge는 Application → Cookies → https://claude.ai, Safari는 Web Inspector → Storage → Cookies입니다. Google 비밀번호·Google 토큰·전체 쿠키 헤더는 입력하지 마세요. 연결 후 클립보드의 키도 지워 주세요.
-- 입력된 세션은 claude.ai에서 검증한 뒤 이 Mac의 Keychain에 저장합니다. 검증 실패 시 기존 세션을 바꾸지 않으며, 브라우저 쿠키를 자동으로 수집하지 않습니다. 브라우저에서 로그인했다고 앱 내부 웹뷰까지 로그인되는 것은 아닙니다. Google의 [내장 브라우저 OAuth 제한](https://developers.google.com/identity/protocols/oauth2/policies)에 따라 Google 인증은 외부 브라우저에서 진행합니다.
+- **Google 연결:** 로그인 창의 **브라우저 연결**에서 Chrome/Edge/Brave/Safari와 프로필을 선택하고, **선택한 브라우저에서 로그인**을 누릅니다. 평소처럼 claude.ai에 Google로 로그인한 뒤 앱으로 돌아와 접근 동의와 **로그인 연결**을 누르면 됩니다. 개발자 도구나 쿠키 복사가 기본 절차에 필요하지 않습니다. 기존 이메일 로그인도 유지됩니다.
+- 연결 버튼을 누른 경우에만 선택한 프로필에서 Claude 세션과 활성 조직 정보를 읽고, claude.ai에서 검증한 뒤 이 Mac의 Keychain에 저장합니다. 실패하면 다른 프로필을 시도하거나 기존 연결을 교체하지 않습니다. macOS의 브라우저 Safe Storage 키체인 권한 요청이 나올 수 있으며, Safari는 전체 디스크 접근이 필요할 수 있습니다. 브라우저 로그인 자체가 앱 웹뷰에 공유되는 것은 아니므로 별도 **로그인 연결**이 필요합니다. Google의 [내장 브라우저 OAuth 제한](https://developers.google.com/identity/protocols/oauth2/policies)을 우회하거나 보안 설정을 낮추지 않습니다.
+- 자동 읽기가 지원되지 않는 환경은 **고급: 세션 직접 입력**에서 본인의 Claude `sessionKey`만 입력할 수 있습니다. Google 비밀번호·Google 토큰·전체 쿠키 헤더는 입력하지 마세요. 세션을 채팅이나 이슈에 공유하지 말고, 수동 복사했다면 연결 후 클립보드도 지워 주세요.
 - OpenAI 사용량은 Codex 또는 Codex가 통합된 ChatGPT 앱이 설치되어 있고 ChatGPT 계정으로 로그인되어 있으면 자동 연결. GUI 앱은 꺼져 있어도 됩니다.
 - 로그인 완료 → 각 서비스의 사용량을 독립적으로 표시 ✨
-- Claude나 Codex 중 하나만 쓴다면 **설정 → 표시할 서비스**에서 다른 쪽을 끄세요. 끈 서비스는 화면에서 빠지고 조회도 하지 않습니다(둘 다 끌 수는 없습니다).
+- 필요한 서비스만 **설정 → 표시할 서비스**에서 켜세요. 끈 서비스는 화면에서 빠지고 조회도 하지 않습니다(최소 하나는 켜야 합니다).
+
+<a id="gemini-apps"></a>
+### Gemini Apps (1.8.0)
+
+**자동 복구 수정 (빌드 36):** 실계정에서 사용량 요청의 권한 오류와 부가 계정 요청의 인증 오류가 함께 반환되는 경우를 확인했습니다. 이전에는 이를 응답 형식 변경으로 오인해 자동 복구를 건너뛰었습니다. 이 조합을 구분하도록 수정한 뒤, 설치한 테스트 앱이 기존 동의로 브라우저 세션을 다시 읽어 조회·저장까지 자동 완료한 것을 확인했습니다. 단순 권한 오류만으로 재연결하지 않으며 정상 사용량이 있으면 그대로 사용합니다. 이번 재현 사례의 복구는 확인했지만, 여러 날·잠자기 이후의 안정성을 보장하는 것은 아닙니다. [원인과 검증 범위](docs/GEMINI_APPS.md#mixed-authentication-failure-build-36-2026-11-27).
+
+**동의 항목 구분:** 위쪽 **이번 수동 연결**은 창을 열 때마다 받는 1회 동의이며 저장된 자동 재연결 설정이 아닙니다. 아래쪽 **자동 재연결**은 별도 저장되는 선택 동의입니다. 위쪽 체크가 비어 있어도 이미 승인된 자동 재연결을 끄지는 않습니다.
+
+**빌드 34 재연결 보완:** 이미 동의한 동일 프로필·계정으로 다시 연결할 때 자동 재연결 동의를 유지합니다. 새 프로필·계정이나 직접 입력에는 동의를 넘기지 않습니다. 키체인 읽기 실패는 연결 삭제/로그아웃과 구분하고 다음 주기에 재시도합니다. Gemini 상태 팝오버와 연결 창에는 최근 자동 시도의 시각·실패 종류를 표시합니다(쿠키·응답 본문·계정 정보는 진단 기록에 저장하지 않음). 11월 26일 보고된 야간 중단의 정확한 원인은 기존 기록만으로 확정할 수 없으며, 장기 실계정 복구가 해결됐다는 뜻은 아닙니다.
+
+Gemini **웹·앱 구독**의 5시간·주간 사용률과 각 초기화 시각을 지원합니다. Gemini CLI, Antigravity, AI Studio/API의 할당량은 사용하지 않습니다. 기본은 꺼짐이며 기존 테마·배치·계정 설정은 유지됩니다. 설정에서 Gemini를 켜면 메뉴바와 6개 테마, 세로·가로·전환·분리 위젯에 추가됩니다. 가로 위젯은 세 서비스를 켠 경우에만 세 열로 넓어집니다.
+
+- **로그인:** **설정 → 계정 → Gemini 연결**에서 Chrome/Edge/Brave/Safari와 프로필을 선택하고 **선택한 브라우저에서 로그인**을 누릅니다. [Gemini 사용량 페이지](https://gemini.google.com/usage)에 직접 로그인한 뒤 돌아와 동의하고 **로그인 연결**을 누릅니다. 프로필이 안 보이면 새로고침 아이콘을 누르세요. 여러 Google 계정은 해당 페이지 주소의 `authuser` 또는 `/u/N/`과 같은 번호를 선택합니다(첫 계정은 0). 다른 계정을 자동으로 탐색하지 않습니다.
+- **권한·대체 연결:** Chrome 계열은 macOS의 Safe Storage 키체인 접근 승인이, Safari는 전체 디스크 접근 권한이 필요할 수 있습니다. 허용하지 않거나 호환되지 않으면 **고급: 세션 직접 입력**과 동봉 도움말을 사용할 수 있습니다. Google 비밀번호는 앱에 입력하지 않으며 보안 설정을 낮추지 않습니다. 세션을 채팅·이슈·스크린샷으로 공유하지 마세요.
+- **저장·전송:** 명시적으로 연결하거나 아래의 별도 자동 재연결 동의가 있는 만료 복구 시에만 지정 프로필의 대상 사이트 쿠키를 읽습니다. 도메인·호스트 전용 범위·경로·만료를 검사하고 Google 인증 쿠키 이름만 남겨 `gemini.google.com`의 고정 HTTPS 엔드포인트에 보냅니다. 성공적으로 한도를 조회한 세션만 Claude와 분리된 이 Mac의 Keychain에 저장합니다. 리디렉션·디스크 캐시·주기적인 브라우저 세션 수집은 사용하지 않습니다. 연결 해제는 자동 재연결 동의와 저장된 Gemini 세션을 삭제합니다. Google 로그인 쿠키는 사용량 전용 토큰이 아닌 민감한 계정 자격 증명이므로 신뢰하는 개인 Mac에서만 연결하세요.
+- **자동 재연결 (개발 빌드 30부터):** 처음 연결할 때 선택 동의 항목을 체크하면, 저장된 세션의 만료가 확인됐을 때만 같은 브라우저·프로필·쿠키 저장소·Google 계정 번호에서 다시 가져옵니다. 기존 연결이나 수동 쿠키 입력에는 자동으로 켜지지 않습니다. 새 세션도 사용량 조회를 검증한 뒤 저장하고, 실패해도 기존 세션은 덮어쓰지 않습니다. 다른 프로필은 탐색하지 않으며, 추가 키체인 권한을 요청·자동 승인하지 않습니다. 읽기 대기는 최대 10초입니다. 빌드 32부터는 실패한 복구만 15분 대기하며, 조회·저장까지 성공하면 제한을 해제해 다음 만료를 정상 조회 주기에 복구할 수 있습니다. 연결 창의 자동 재연결 끄기 버튼으로 즉시 철회할 수 있습니다. Google 계정 번호는 고유한 계정 ID가 아니므로 브라우저의 로그인 계정·순서를 바꾸면 직접 다시 연결하세요.
+- **갱신·오류:** 표시 중인 서비스만 앱 실행 중 약 1분마다 조회합니다. 브라우저 창은 연결 이후 계속 열어둘 필요가 없습니다. 자동 재연결을 동의하지 않았거나 브라우저 자체 로그아웃·추가 인증·권한 거부가 있으면 직접 연결해야 합니다. 일반 네트워크 오류·HTML·403·응답 변경에는 브라우저를 읽지 않습니다. 조회 제한(429)은 5분 대기하며, 오류를 `0%`로 바꾸지 않습니다. 주간 한도만 제공되면 메뉴바도 주간 값을 표시합니다.
+- **인증 오류 수정 (개발 빌드 31):** Google이 HTTP 200 안에 `UNAUTHENTICATED` 오류를 반환해도 사용량 인증 실패로 구분합니다. 이전 빌드에서 이 경우를 응답 형식 변경으로 잘못 표시해 자동 재연결을 건너뛰던 문제를 수정했습니다. 별도 자동 재연결 동의가 있어야 복구하며, 정상 사용량이 있으면 부가 기능 오류 때문에 재연결하지 않습니다. 사용자는 이후 설치 앱의 자동 복구 성공을 확인했습니다. 장기 세션 유지와 빌드 32의 실계정 동작은 별도 검증이 필요합니다.
+- **재연결 표시 (개발 빌드 32부터, 위젯 UI는 33에서 개선):** 복구 중에도 마지막 정상 사용량과 조회 시각을 유지합니다. 위젯은 Gemini 제목 옆의 고정 크기 상태 아이콘만 바뀌므로, 같은 사용량을 표시하는 동안 재연결·실패 때문에 위젯이 커지지 않습니다. 아이콘에 마우스를 올리면 상태와 마지막 조회 시각이, 클릭하면 오류 상세와 필요한 재연결 버튼이 팝오버에 표시됩니다. 메뉴바 드롭다운에는 기존 상세 안내를 유지합니다. 이전 수치는 새 사용 기록이나 사용량·초기화 알림의 근거로 재사용하지 않으며, 연결 해제 시 화면에서도 제거합니다. 저장된 정상 값이 없으면 가짜 `0%`를 만들지 않습니다. 브라우저 확장 설치나 추가 세션 수집은 도입하지 않았습니다.
+- **범위:** Google이 실제 반환한 사용률만 Mimo의 최고 사용률·14일 기록·그래프·한도 알림에 포함합니다. 모델별 구성, 초기화권, 토큰 수는 이 응답에 없으므로 만들거나 추정하지 않습니다. **오늘 토큰 합계는 계속 Claude·Codex 범위**입니다.
+- **검증·한계:** 공개 1.8.0은 실계정 자동 복구와 후속 조회를 확인한 빌드 36입니다. 이후 사용자가 사용해 보고 배포를 승인했습니다. 모든 브라우저·계정·잠자기 조건에서 영구 로그인을 보장하지는 않습니다. 앱 자체의 강제 로그아웃 타이머는 없지만, 브라우저 로그아웃·추가 인증·권한 거부 시 직접 연결이 필요합니다. Google의 공식 외부용 API가 아니므로 서버 변경에 따라 호환성 수정이 필요할 수 있습니다.
+
+프로토콜 참고: [CodexBar Gemini 문서](https://github.com/steipete/CodexBar/blob/main/docs/gemini.md), [Gemini 웹 플러그인](https://github.com/steipete/CodexBar/blob/main/Sources/CodexBarCore/Resources/Plugins/gemini-web.ts). 한도 정책: [Google 공식 도움말](https://support.google.com/gemini/answer/16275805). 조회 모델·보안 경계는 [Gemini 연동 기록](docs/GEMINI_APPS.md)에 정리했습니다.
 
 ### 알림 및 업데이트 (1.7.0)
 
@@ -276,7 +312,7 @@ Windows 포팅과 5600H MiniPC 실기 테스트는 다음 단계로 분리했습
 
 - 🔓 **오픈소스**: [전체 코드를 GitHub에서 검증](https://github.com/jaewoo4200/ClaudeUsage/tree/main/Sources/ClaudeUsage)할 수 있어요. Keychain 코드는 [CookieStore.swift](https://github.com/jaewoo4200/ClaudeUsage/blob/main/Sources/ClaudeUsage/Services/CookieStore.swift) 28줄짜리예요.
 - 🍪 **본인 쿠키만 본인 Mac에**: claude.ai 로그인 쿠키가 본인 Mac의 Keychain에만 저장됩니다 (iCloud 백업 안 됨 — `AfterFirstUnlockThisDeviceOnly` 적용).
-- 🌐 **외부 전송 없음**: 쿠키는 오직 `claude.ai`로 API 호출할 때만 사용. analytics, telemetry, 외부 서버 전송 없음.
+- 🌐 **자격 증명은 해당 서비스로만**: Claude 쿠키는 `claude.ai`, 명시적으로 연결한 Gemini 쿠키는 `gemini.google.com` 사용량 조회에만 사용합니다. 사용량·세션을 개발자 서버나 분석 서비스로 보내지 않습니다.
 - 🔐 **claude.ai 비밀번호는 안 봐요**: 로그인은 claude.ai 공식 페이지에서 직접 — 우리는 비밀번호 입력 폼 자체를 표시하지 않아요.
 
 ### OpenAI 로그인은 어떻게 처리하나요?
@@ -295,18 +331,30 @@ Windows 포팅과 5600H MiniPC 실기 테스트는 다음 단계로 분리했습
 | Claude Code 오늘 토큰·추이 | 이 Mac의 `~/.claude/projects/**/*.jsonl`에서 시각과 숫자형 usage 필드만 합산 | 예, Claude Code 로컬 기록만 |
 | Codex 5시간·주간·모델 한도 | ChatGPT/Codex에 포함된 `codex app-server`의 `account/rateLimits/read` | 아니요 |
 | Codex 일별 토큰·추이 | `codex app-server`의 `account/usage/read`가 제공하는 계정 단위 일별 버킷 | 아니요 |
+| Gemini 웹·앱 5시간·주간 한도 (개발 중) | 사용자가 연결한 Gemini 세션으로 웹 UsagePageQuery 조회 | 아니요 |
 | 펫 14일 기록 | ClaudeUsage가 사용자가 켠 경우에만 만드는 `usage-history.json` | ClaudeUsage 자체 기록 |
 
-설정의 **표시할 서비스**에서 끈 서비스는 위 표의 어떤 값도 조회하지 않습니다. 일반 ChatGPT 대화나 ChatGPT Classic 기록, Codex 세션 본문을 스캔하지 않습니다. 현재 ChatGPT 앱의 Codex 통합, 독립 Codex 앱 또는 호환되는 Codex 실행 파일과 로그인된 세션을 사용합니다.
+설정의 **표시할 서비스**에서 끈 서비스는 위 표의 어떤 값도 조회하지 않습니다. 일반 ChatGPT 대화나 ChatGPT Classic 기록은 조회하지 않습니다. 로컬 비용 추정은 Codex 로그의 모델·요청별 사용량 메타데이터만 집계하며 대화 본문은 저장하지 않습니다. 현재 ChatGPT 앱의 Codex 통합, 독립 Codex 앱 또는 호환되는 Codex 실행 파일과 로그인된 세션을 사용합니다.
 
 ### 오늘 토큰의 집계 상태 (v1.6.2)
 
-- 표시 중인 서비스의 오늘 값이 모두 있을 때만 합계를 표시합니다(설정에서 끈 서비스는 합계와 상세 목록에서 빠집니다). 실제로 두 값이 0이면 `0`, 오늘 데이터가 아직 없으면 `집계 대기`, 양수인 한쪽 값만 확인되면 `일부 2.9M`처럼 표시합니다. `M`은 백만 토큰이며 누적 전체 토큰을 오늘 값으로 사용하지 않습니다.
+- 표시 중인 Claude·Codex의 오늘 값이 모두 있을 때만 합계를 표시합니다(설정에서 끈 서비스는 합계와 상세 목록에서 빠집니다). Gemini 토큰은 제공되지 않아 합계에서 제외하고 상세에서 이를 명시합니다. 실제로 두 값이 0이면 `0`, 오늘 데이터가 아직 없으면 `집계 대기`, 양수인 한쪽 값만 확인되면 `일부 2.9M`처럼 표시합니다. `M`은 백만 토큰이며 누적 전체 토큰을 오늘 값으로 사용하지 않습니다.
 - 가로 위젯의 **오늘 토큰** 또는 메뉴바 드롭다운의 **Σ** 버튼을 누르면 서비스별 정확한 토큰 수와 `집계 대기`·`로컬 집계 꺼짐`·`조회 불가` 상태를 볼 수 있습니다. Claude는 이 Mac의 Claude Code 로그(캐시 입력 포함), Codex는 계정 단위 서버 일별 합계입니다.
 - Codex는 서버가 반환한 날짜 중 Mac의 오늘 날짜와 같은 항목만 사용합니다. 오늘 항목이 없으면 이전 날짜의 값으로 대체하지 않으며, 최근 서버 집계를 날짜와 함께 별도로 보여줍니다. 서버 집계 지연이나 시간대 차이 때문에 실시간 사용량 게이지와 갱신 시점이 다를 수 있습니다.
 - 자정이 지나면 전날 Claude 토큰 캐시는 제외합니다. 최근 1시간 토큰 변화는 같은 서비스의 데이터가 구간 내내 확인되는 경우에만 계산해, 뒤늦게 도착한 하루 누적값을 사용 급증으로 오해하지 않도록 합니다. 서버가 보고한 수치의 변화이지 정확한 작업 발생 시각별 토큰은 아닙니다.
 
+### 오늘 토큰 비용 추정 (1.8.0)
+
+**오늘 토큰 상세**와 **사용량 기록** 화면에서 Codex·Claude Code별 추정 금액과 합계를 USD로 볼 수 있습니다. 기존 위젯 배치는 늘리지 않습니다. 기록 화면의 서비스 선택을 따르지만, 비용은 그래프의 선택 기간과 관계없이 **오늘 기준**입니다. 과거 비용은 저장하지 않았으므로 기간별 비용 그래프는 아직 제공하지 않습니다.
+
+- **실제 구독 청구액이 아닙니다.** 확인 가능한 요청을 Standard API 단가로 환산한 참고 금액입니다. Codex의 계정 단위 오늘 토큰과 달리, 비용은 **이 Mac의 로컬 로그에 한정**됩니다.
+- 설정에서 로컬 사용 내역 기록을 켠 경우에만, 표시 중인 서비스의 로그를 최대 5분 간격으로 읽습니다. Claude는 `CLAUDE_CONFIG_DIR/projects` 또는 `~/.claude/projects`, Codex는 `CODEX_HOME` 또는 `~/.codex`의 `sessions`·`archived_sessions`를 사용합니다. 앱을 종료해도 남아 있는 로그는 집계할 수 있습니다.
+- 모델·단가·토큰 종류가 확인된 요청만 합산합니다. 캐시 읽기는 일반 입력에서 분리하며 추론 출력은 중복 가산하지 않습니다. Claude 캐시 쓰기는 5분·1시간을 구분합니다. 캐시 쓰기 수명이 불명확한 요청, 알 수 없는 모델, 구형 Codex 누적 이벤트는 제외합니다. 확인된 금액이 없으면 `$0`이 아닌 `—`입니다.
+- 다른 기기·클라우드 세션, Gemini, 속도 옵션·지역 할증, 도구 사용료는 제외합니다. 오늘 날짜는 Mac 시간대 기준이며 자정에 전날 결과가 만료됩니다. 가격표는 앱에 포함되며 마지막 확인은 **2026-11-24**입니다. [계산 범위와 검증](docs/TOKEN_COST_ESTIMATES.md)
+
 ### 펫 기록은 무엇을 저장하나요?
+
+조회 주기는 세 서비스 모두 **전체 조회 완료 후 60초 대기**이며, 수동 새로고침·서비스 연결 시에는 더 빨리 조회할 수 있습니다. 로컬 토큰·비용 계산과 기록 저장은 기본 5분 간격입니다(한도 초기화 감지 시 기록 예외). 화면의 1초/1분 카운트다운은 서버 조회와 별개입니다. 숨긴 서비스는 조회하지 않고, Gemini의 429 응답은 5분 대기합니다. [성능 측정·Codex HTTP 대안·모바일·Rust 검토](docs/PERFORMANCE_AND_PORTABILITY.md)
 
 - 기록은 **기본적으로 꺼져 있으며**, 설정에서 직접 켠 경우에만 시작합니다.
 - 퍼센트, 모델별 한도 이름·식별자, 일별 토큰 합계, 시각을 `~/Library/Application Support/ClaudeUsage/usage-history.json`에 최대 14일 저장합니다.
@@ -321,7 +369,8 @@ Windows 포팅과 5600H MiniPC 실기 테스트는 다음 단계로 분리했습
 
 ```text
 max(Claude 5시간, Claude 주간, Claude 모델별 한도,
-    Codex 5시간, Codex 주간, 표시 중인 Codex 모델별 한도)
+    Codex 5시간, Codex 주간, 표시 중인 Codex 모델별 한도,
+    Gemini 5시간, Gemini 주간)
 ```
 
 Spark 표시를 끄면 Spark 전용 한도는 계산에서도 제외되고, 표시할 서비스에서 끈 서비스의 값도 모두 제외됩니다. 기록을 켠 경우 최근 1시간의 최고 사용률 증가 속도도 함께 사용합니다.
@@ -332,7 +381,9 @@ Spark 표시를 끄면 Spark 전용 한도는 계산에서도 제외되고, 표�
 | 균형 (기본) | 50% 또는 14%p/h | 75% 또는 28%p/h | 90% 또는 45%p/h |
 | 느긋 | 60% 또는 18%p/h | 82% 또는 34%p/h | 94% 또는 52%p/h |
 
-한도가 15%p 이상 내려가고 현재 최고 사용률이 60% 미만이면 최대 30분 동안 `회복`으로 표시합니다. `자동` 애니메이션은 편안함에서 약 1.4초, 집중·회복에서 약 0.45초 간격으로 목표 포즈를 갱신하고 상태에 따라 0.16~0.25초만 부드럽게 전환합니다. `활발`은 0.25초 간격, `정지`는 지속 렌더링을 하지 않습니다.
+한도가 15%p 이상 내려가고 현재 최고 사용률이 60% 미만이면 최대 30분 동안 `회복`으로 표시합니다. 1.8.0 개발 빌드 29의 **Mimo**는 기존 부품 그림을 재사용하고 Core Animation으로 팔다리·눈·타이핑 손을 움직입니다. 매 프레임 SwiftUI 레이아웃을 다시 만들지 않으며 자동 모드는 최대 24fps, 활발 모드는 최대 30fps를 요청합니다(실제 프레임률은 macOS가 결정). 정지·동작 줄이기·위젯 숨김은 기존처럼 지원합니다. 다른 기본 펫은 기존 저주기 포즈 갱신을 유지합니다.
+
+같은 Release/Aura 가로 위젯·집중 상태의 UI 전용 측정에서 자동 모드 앱 CPU 평균은 10.305%에서 2.314%로 감소했습니다. 계정 조회가 꺼진 12초 표본이며 시스템 전체 전력이나 모든 Mac의 수치를 보장하지 않습니다. [측정 조건과 한계](docs/PERFORMANCE_AND_PORTABILITY.md)
 
 > **성능 참고:** 2026-07-10 이 Mac의 가로 위젯·Mimo 자동/편안 상태에서 12초 렌더링 경로를 측정한 결과, v1.3.2 설치본은 평균 약 31%·최대 46.4% CPU였고 v1.4.0 Release UI 측정 빌드는 평균 1.5%·최대 3.6%였습니다. 후자는 계정 동기화를 끈 UI 전용 측정이라 실제 사용 수치는 새로고침 시점과 Mac 환경에 따라 달라질 수 있습니다.
 
@@ -389,7 +440,7 @@ pwsh -File windows/scripts/package.ps1 -Runtime win-x64 -SkipRestore -SkipTests
 ### 사전 요구사항
 
 ```bash
-# Xcode 15+ 와 Command Line Tools
+# Xcode 26+ (Swift 6.2+) 와 Command Line Tools
 sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
 
 # xcodegen (project.yml로부터 .xcodeproj 생성)
@@ -415,7 +466,7 @@ xcodebuild -project ClaudeUsage.xcodeproj -scheme ClaudeUsage build
 
 ```bash
 ./scripts/build-dmg.sh
-# → build/ClaudeUsage-1.7.2.dmg (Intel + Apple Silicon 둘 다 지원)
+# → build/ClaudeUsage-1.8.0.dmg (Intel + Apple Silicon 둘 다 지원)
 ```
 
 ### 아이콘 재생성
@@ -447,7 +498,7 @@ ClaudeUsage/
 ## 🛠️ 사용 기술
 
 - **SwiftUI** + AppKit (네이티브 macOS 앱)
-- **WKWebView** (claude.ai OAuth/Google 로그인 → 쿠키 캡처)
+- **WKWebView** (Claude 이메일 로그인), **SweetCookieKit** (동의 기반 외부 브라우저 세션 연결, MIT)
 - **Keychain Services** (세션 쿠키 안전 저장)
 - **Codex app-server JSON-RPC** (문서화된 로컬 사용량 인터페이스)
 - **Claude Code 로컬 JSONL 집계** (선택형 토큰 추이, 내용 미저장)

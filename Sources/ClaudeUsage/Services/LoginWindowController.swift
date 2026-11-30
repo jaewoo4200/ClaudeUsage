@@ -53,20 +53,15 @@ final class LoginWindowController: NSWindowController, WKNavigationDelegate, WKU
         reloadBtn.frame = NSRect(x: 12, y: 43, width: 80, height: 24)
         toolbar.addSubview(reloadBtn)
 
-        let safariBtn = NSButton(title: "login_browser_open".l, target: self, action: #selector(openInBrowser))
+        let safariBtn = NSButton(title: "login_browser_session".l, target: self, action: #selector(openInBrowser))
         safariBtn.bezelStyle = .rounded
-        safariBtn.frame = NSRect(x: 98, y: 43, width: 120, height: 24)
+        safariBtn.frame = NSRect(x: 98, y: 43, width: 165, height: 24)
         toolbar.addSubview(safariBtn)
 
         let clearBtn = NSButton(title: L10n.t("login_clear_data"), target: self, action: #selector(clearAndReload))
         clearBtn.bezelStyle = .rounded
-        clearBtn.frame = NSRect(x: 224, y: 43, width: 70, height: 24)
+        clearBtn.frame = NSRect(x: 275, y: 43, width: 90, height: 24)
         toolbar.addSubview(clearBtn)
-
-        let sessionBtn = NSButton(title: "login_browser_session".l, target: self, action: #selector(openSessionSheet))
-        sessionBtn.bezelStyle = .rounded
-        sessionBtn.frame = NSRect(x: 300, y: 43, width: 145, height: 24)
-        toolbar.addSubview(sessionBtn)
 
         statusLabel = NSTextField(wrappingLabelWithString: "login_email_hint".l)
         statusLabel.font = NSFont.systemFont(ofSize: 11)
@@ -134,8 +129,8 @@ final class LoginWindowController: NSWindowController, WKNavigationDelegate, WKU
     }
 
     @objc private func openInBrowser() {
-        NSWorkspace.shared.open(BrowserSession.loginURL)
         updateStatus("login_browser_hint".l)
+        openSessionSheet()
     }
 
     @objc private func openSessionSheet() {
@@ -159,6 +154,7 @@ final class LoginWindowController: NSWindowController, WKNavigationDelegate, WKU
     private func closeSessionSheet() {
         guard let sessionSheet else { return }
         window?.endSheet(sessionSheet)
+        sessionSheet.contentView = nil
         self.sessionSheet = nil
     }
 
@@ -173,7 +169,6 @@ final class LoginWindowController: NSWindowController, WKNavigationDelegate, WKU
         if let url = navigationAction.request.url, BrowserSession.needsExternalBrowser(url) {
             decisionHandler(.cancel)
             openInBrowser()
-            openSessionSheet()
             return
         }
         decisionHandler(.allow)
@@ -222,7 +217,6 @@ final class LoginWindowController: NSWindowController, WKNavigationDelegate, WKU
               let url = navigationAction.request.url else { return nil }
         if BrowserSession.needsExternalBrowser(url) {
             openInBrowser()
-            openSessionSheet()
             return nil
         }
         guard url.scheme == "https" || url.absoluteString == "about:blank" else { return nil }

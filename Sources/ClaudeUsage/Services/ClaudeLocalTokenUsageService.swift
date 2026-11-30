@@ -3,6 +3,7 @@ import Foundation
 struct ClaudeLocalTokenUsage: Equatable {
     let todayTokens: Int64
     let updatedAt: Date
+    var estimatedCost: TokenCostEstimate? = nil
 
     func tokens(on date: Date, calendar: Calendar = .current) -> Int64? {
         guard calendar.isDate(updatedAt, inSameDayAs: date), todayTokens >= 0 else { return nil }
@@ -32,6 +33,8 @@ enum ClaudeLocalTokenUsageService {
 
         var todayTokens: Int64 = 0
         var seenMessages: [String: Int64] = [:]
+        var costs: [String: (tokens: Int64, value: Double?)] = [:]
+        var estimate = TokenCostEstimate(updatedAt: now)
 
         for case let url as URL in enumerator {
             guard url.pathExtension == "jsonl",
@@ -42,7 +45,7 @@ enum ClaudeLocalTokenUsageService {
                 continue
             }
 
-            forEachLine(in: url) { line in
+            let complete = LocalUsageLogReader.forEachLine(in: url) { line in
                 guard let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
                       let message = object["message"] as? [String: Any],
                       let usage = message["usage"] as? [String: Any],
@@ -68,12 +71,19 @@ enum ClaudeLocalTokenUsageService {
                 let previous = seenMessages[identity] ?? 0
                 seenMessages[identity] = max(previous, tokens)
                 todayTokens = saturatingAdd(todayTokens, max(0, tokens - previous))
+                if costs[identity] == nil || tokens >= costs[identity]!.tokens {
+                    costs[identity] = (tokens, TokenCostPricing.cost(model: message["model"] as? String,
+                        counts: PricedTokenCounts.claude(usage), at: date))
+                }
             }
+            if !complete { estimate.incompleteScan = true }
         }
+        for cost in costs.values { estimate.include(cost.value) }
 
         return ClaudeLocalTokenUsage(
             todayTokens: todayTokens,
-            updatedAt: now
+            updatedAt: now,
+            estimatedCost: estimate
         )
     }
 
@@ -82,23 +92,6 @@ enum ClaudeLocalTokenUsageService {
         let configured = environment["CLAUDE_CONFIG_DIR"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
         return (configured ?? home.appendingPathComponent(".claude", isDirectory: true))
             .appendingPathComponent("projects", isDirectory: true)
-    }
-
-    private static func forEachLine(in url: URL, body: (Data) -> Void) {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return }
-        defer { try? handle.close() }
-
-        var buffer = Data()
-        while true {
-            guard let chunk = try? handle.read(upToCount: 64 * 1_024), !chunk.isEmpty else { break }
-            buffer.append(chunk)
-            while let newline = buffer.firstRange(of: Data([0x0A])) {
-                let line = buffer.subdata(in: buffer.startIndex..<newline.lowerBound)
-                buffer.removeSubrange(buffer.startIndex...newline.lowerBound)
-                if !line.isEmpty { body(line) }
-            }
-        }
-        if !buffer.isEmpty { body(buffer) }
     }
 
     private static func parseDate(_ value: String) -> Date? {

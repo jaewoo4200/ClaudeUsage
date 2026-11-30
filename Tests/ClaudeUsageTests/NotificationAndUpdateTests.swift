@@ -54,7 +54,7 @@ final class NotificationAndUpdateTests: XCTestCase {
             host.appearance = NSAppearance(named: .aqua)
             let size = host.fittingSize
             XCTAssertLessThanOrEqual(size.width, 930)
-            XCTAssertLessThanOrEqual(size.height, 550)
+            XCTAssertLessThanOrEqual(size.height, 600) // 560-point connection form plus outer padding.
             host.frame = NSRect(origin: .zero, size: size)
             host.layoutSubtreeIfNeeded()
             let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))

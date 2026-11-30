@@ -1,18 +1,23 @@
 import Foundation
 import Security
+import LocalAuthentication
 
 enum CookieStore {
     private static let service = "app.claudeusage"
-    private static let account = "claude.ai-cookie"
 
     @discardableResult
-    static func save(_ cookieString: String) -> Bool {
+    static func save(_ cookieString: String, account: String = "claude.ai-cookie", allowInteraction: Bool = true) -> Bool {
         guard let data = cookieString.data(using: .utf8) else { return false }
-        let query: [String: Any] = [
+        var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account
         ]
+        if !allowInteraction {
+            let context = LAContext()
+            context.interactionNotAllowed = true
+            query[kSecUseAuthenticationContext as String] = context
+        }
         let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
         if status == errSecSuccess { return true }
         guard status == errSecItemNotFound else { return false }
@@ -23,27 +28,44 @@ enum CookieStore {
         return SecItemAdd(attributes as CFDictionary, nil) == errSecSuccess
     }
 
-    static func load() -> String? {
-        let query: [String: Any] = [
+    static func load(account: String = "claude.ai-cookie") -> String? {
+        try? loadChecked(account: account, allowInteraction: true)
+    }
+
+    enum ReadError: Error { case unavailable, invalidData }
+
+    static func loadChecked(account: String, allowInteraction: Bool) throws -> String? {
+        var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne
         ]
+        if !allowInteraction {
+            let context = LAContext()
+            context.interactionNotAllowed = true
+            query[kSecUseAuthenticationContext as String] = context
+        }
         var item: AnyObject?
         let status = SecItemCopyMatching(query as CFDictionary, &item)
-        guard status == errSecSuccess, let data = item as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess else { throw ReadError.unavailable }
+        guard let data = item as? Data, let value = String(data: data, encoding: .utf8) else {
+            throw ReadError.invalidData
+        }
+        return value
     }
 
-    static func clear() {
+    @discardableResult
+    static func clear(account: String = "claude.ai-cookie") -> Bool {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account
         ]
-        SecItemDelete(query as CFDictionary)
+        let status = SecItemDelete(query as CFDictionary)
+        return status == errSecSuccess || status == errSecItemNotFound
     }
 }
 

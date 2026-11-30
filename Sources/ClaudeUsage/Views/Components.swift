@@ -135,11 +135,13 @@ struct AppLogo: View {
 enum ProviderBrand {
     case claude
     case codex
+    case gemini
 
     var compactLabel: String {
         switch self {
         case .claude: return "C"
         case .codex: return "G"
+        case .gemini: return "✦"
         }
     }
 
@@ -147,6 +149,15 @@ enum ProviderBrand {
         switch self {
         case .claude: return "Claude"
         case .codex: return "Codex"
+        case .gemini: return "Gemini"
+        }
+    }
+
+    var nameColor: Color {
+        switch self {
+        case .claude: return ProviderNameColor.claude
+        case .codex: return ProviderNameColor.codex
+        case .gemini: return Color(red: 0.25, green: 0.48, blue: 0.89)
         }
     }
 }
@@ -201,7 +212,7 @@ struct ProviderBrandIcon: View {
                     .font(.system(size: size * 0.52, weight: .heavy, design: .rounded))
                     .foregroundStyle(.white)
             }
-        case .codex:
+        case .codex, .gemini:
             ZStack {
                 RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
                     .fill(Color(red: 0.09, green: 0.09, blue: 0.11))
@@ -229,6 +240,8 @@ enum ProviderBrandIconLoader {
             image = installedAppIcon(named: "Codex.app")
                 ?? installedCodexIcon(colorScheme: colorScheme)
                 ?? installedAppIcon(named: "ChatGPT.app")
+        case .gemini:
+            image = Bundle.main.url(forResource: "GeminiIcon", withExtension: "png").flatMap(NSImage.init(contentsOf:))
         }
         if let image { cache[key] = image }
         return image
