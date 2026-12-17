@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <b>👉 <a href="https://jaewoo4200.github.io/ClaudeUsage/">Website</a> · <a href="https://github.com/jaewoo4200/ClaudeUsage/releases/download/v1.8.0/ClaudeUsage-1.8.0.dmg">Download v1.8.0</a> · <a href="#-read-before-first-launch">First-launch guide</a></b>
+  <b>👉 <a href="https://jaewoo4200.github.io/ClaudeUsage/">Website</a> · <a href="https://github.com/jaewoo4200/ClaudeUsage/releases/download/v1.8.1/ClaudeUsage-1.8.1.dmg">Download v1.8.1</a> · <a href="#-read-before-first-launch">First-launch guide</a></b>
 </p>
 
 ---
@@ -67,6 +67,10 @@ This is the account's current weekly composition, separate from this Mac's local
 The Codex responses used by this integration provide quota utilization and account-level daily token totals, but no Claude-style service composition (checked September 17, 2026). Separate quota percentages, such as Spark's, are not shares of total usage and are never combined into a composition chart. [Official OpenAI App Server documentation](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt)
 
 ## 📸 Screenshots
+
+### macOS 1.8.1: Claude reset countdown fix
+
+When Claude sends a reset time without fractional seconds, the menu and widgets now show the weekly and Fable countdowns instead of `–`. Missing timestamps are not estimated. [1.8.1 release notes](docs/releases/v1.8.1.md)
 
 ### macOS 1.8.0: Gemini, Browser Connection and Local Cost Estimates
 
@@ -205,7 +209,7 @@ The three-row Halo gauge icon comes from [@jwoo5377](https://github.com/jwoo5377
 
 ## 🚀 Installation (Users)
 
-1. Download [ClaudeUsage-1.8.0.dmg](https://github.com/jaewoo4200/ClaudeUsage/releases/download/v1.8.0/ClaudeUsage-1.8.0.dmg) ([all releases](https://github.com/jaewoo4200/ClaudeUsage/releases))
+1. Download [ClaudeUsage-1.8.1.dmg](https://github.com/jaewoo4200/ClaudeUsage/releases/download/v1.8.1/ClaudeUsage-1.8.1.dmg) ([all releases](https://github.com/jaewoo4200/ClaudeUsage/releases))
 2. Open the dmg → drag to `Applications`
 3. Before launching, please read ⬇️ [**Read before first launch**](#-read-before-first-launch)!
 
@@ -453,7 +457,7 @@ xcodebuild -project ClaudeUsage.xcodeproj -scheme ClaudeUsage build
 
 ```bash
 ./scripts/build-dmg.sh
-# → build/ClaudeUsage-1.8.0.dmg (supports Intel + Apple Silicon)
+# → build/ClaudeUsage-1.8.1.dmg (supports Intel + Apple Silicon)
 ```
 
 ### Regenerate icon

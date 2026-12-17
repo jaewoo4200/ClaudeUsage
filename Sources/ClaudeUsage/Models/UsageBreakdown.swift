@@ -39,8 +39,8 @@ struct UsageBreakdown: Codable, Equatable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        asOf = Self.date(try? container.decode(String.self, forKey: .asOf))
-        windowStartedAt = Self.date(try? container.decode(String.self, forKey: .windowStartedAt))
+        asOf = ISO8601DateFormatter.claudeDate(try? container.decode(String.self, forKey: .asOf))
+        windowStartedAt = ISO8601DateFormatter.claudeDate(try? container.decode(String.self, forKey: .windowStartedAt))
         let decoded = try container.decode([LossyRow].self, forKey: .rows)
         var seen = Set<String>()
         rows = decoded.compactMap(\.value).filter { seen.insert($0.key).inserted }
@@ -59,11 +59,5 @@ struct UsageBreakdown: Codable, Equatable {
         init(from decoder: Decoder) throws {
             value = try? Row(from: decoder)
         }
-    }
-
-    private static func date(_ string: String?) -> Date? {
-        guard let string else { return nil }
-        return ISO8601DateFormatter.shared.date(from: string)
-            ?? ISO8601DateFormatter().date(from: string)
     }
 }
