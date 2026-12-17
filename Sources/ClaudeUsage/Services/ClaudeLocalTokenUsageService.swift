@@ -12,6 +12,15 @@ struct ClaudeLocalTokenUsage: Equatable {
 }
 
 enum ClaudeLocalTokenUsageService {
+    private struct Contribution {
+        let tokens: Int64
+        let cost: Double?
+    }
+    private struct FileUsage {
+        var records: [String: Contribution] = [:]
+        var incomplete = false
+    }
+    private static let fileCache = LocalUsageFileCache<FileUsage>()
     static func fetch(now: Date = Date(), rootURL: URL? = nil) async -> ClaudeLocalTokenUsage? {
         await Task.detached(priority: .utility) {
             scan(now: now, rootURL: rootURL)
@@ -45,38 +54,52 @@ enum ClaudeLocalTokenUsageService {
                 continue
             }
 
-            let complete = LocalUsageLogReader.forEachLine(in: url) { line in
-                guard let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
-                      let message = object["message"] as? [String: Any],
-                      let usage = message["usage"] as? [String: Any],
-                      let timestamp = object["timestamp"] as? String,
-                      let date = parseDate(timestamp),
-                      date >= todayStart,
-                      date <= now else { return }
+            if Task.isCancelled { estimate.incompleteScan = true; break }
+            let file = fileCache.read(url, day: todayStart, now: now) {
+                var file = FileUsage()
+                var validUntil = Date.distantFuture
+                let complete = LocalUsageLogReader.forEachLine(in: url) { line in
+                    guard let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+                          let message = object["message"] as? [String: Any],
+                          let usage = message["usage"] as? [String: Any],
+                          let timestamp = object["timestamp"] as? String,
+                          let date = parseDate(timestamp),
+                          date >= todayStart else { return }
+                    if date > now { validUntil = min(validUntil, date); return }
 
-                let requestID = object["requestId"] as? String ?? ""
-                let messageID = message["id"] as? String
-                let identity = "\(requestID)|\(messageID?.isEmpty == false ? messageID! : timestamp)"
+                    let requestID = object["requestId"] as? String ?? ""
+                    let messageID = message["id"] as? String
+                    let identity = "\(requestID)|\(messageID?.isEmpty == false ? messageID! : timestamp)"
 
-                let tokens = [
-                    "input_tokens",
-                    "output_tokens",
-                    "cache_creation_input_tokens",
-                    "cache_read_input_tokens"
-                ]
-                .compactMap { number(usage[$0]) }
-                .reduce(Int64(0), saturatingAdd)
+                    let tokens = [
+                        "input_tokens",
+                        "output_tokens",
+                        "cache_creation_input_tokens",
+                        "cache_read_input_tokens"
+                    ]
+                    .compactMap { number(usage[$0]) }
+                    .reduce(Int64(0), saturatingAdd)
 
-                // Streaming snapshots repeat a message with growing usage, sometimes at new timestamps.
+                    // Streaming snapshots repeat a message with growing usage, sometimes at new timestamps.
+                    if file.records[identity] == nil || tokens >= file.records[identity]!.tokens {
+                        file.records[identity] = Contribution(tokens: tokens,
+                            cost: TokenCostPricing.cost(model: message["model"] as? String,
+                                                       counts: PricedTokenCounts.claude(usage), at: date))
+                    }
+                }
+                file.incomplete = !complete
+                return .init(value: file, estimatedBytes: file.records.keys.reduce(128) { $0 + 128 + $1.utf8.count },
+                             complete: complete, validUntil: validUntil)
+            }
+            for (identity, record) in file.records {
                 let previous = seenMessages[identity] ?? 0
-                seenMessages[identity] = max(previous, tokens)
-                todayTokens = saturatingAdd(todayTokens, max(0, tokens - previous))
-                if costs[identity] == nil || tokens >= costs[identity]!.tokens {
-                    costs[identity] = (tokens, TokenCostPricing.cost(model: message["model"] as? String,
-                        counts: PricedTokenCounts.claude(usage), at: date))
+                seenMessages[identity] = max(previous, record.tokens)
+                todayTokens = saturatingAdd(todayTokens, max(0, record.tokens - previous))
+                if costs[identity] == nil || record.tokens >= costs[identity]!.tokens {
+                    costs[identity] = (record.tokens, record.cost)
                 }
             }
-            if !complete { estimate.incompleteScan = true }
+            if file.incomplete { estimate.incompleteScan = true }
         }
         for cost in costs.values { estimate.include(cost.value) }
 

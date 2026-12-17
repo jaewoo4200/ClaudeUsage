@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <b>👉 <a href="https://jaewoo4200.github.io/ClaudeUsage/">Website</a> · <a href="https://github.com/jaewoo4200/ClaudeUsage/releases/download/v1.8.1/ClaudeUsage-1.8.1.dmg">Download v1.8.1</a> · <a href="#-read-before-first-launch">First-launch guide</a></b>
+  <b>👉 <a href="https://jaewoo4200.github.io/ClaudeUsage/">Website</a> · <a href="https://github.com/jaewoo4200/ClaudeUsage/releases/download/v1.8.2/ClaudeUsage-1.8.2.dmg">Download v1.8.2</a> · <a href="#-read-before-first-launch">First-launch guide</a></b>
 </p>
 
 ---
@@ -67,6 +67,10 @@ This is the account's current weekly composition, separate from this Mac's local
 The Codex responses used by this integration provide quota utilization and account-level daily token totals, but no Claude-style service composition (checked September 17, 2026). Separate quota percentages, such as Spark's, are not shares of total usage and are never combined into a composition chart. [Official OpenAI App Server documentation](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt)
 
 ## 📸 Screenshots
+
+### macOS 1.8.2: Lower widget and dropdown CPU usage
+
+Hidden widgets and dropdowns pause countdowns and animations and resume at the current time when shown. Mimo keeps moving while visible, and provider polling is unchanged. Claude Code and Codex token and cost scans reuse results for unchanged local files. [1.8.2 release notes](docs/releases/v1.8.2.md)
 
 ### macOS 1.8.1: Claude reset countdown fix
 
@@ -209,7 +213,7 @@ The three-row Halo gauge icon comes from [@jwoo5377](https://github.com/jwoo5377
 
 ## 🚀 Installation (Users)
 
-1. Download [ClaudeUsage-1.8.1.dmg](https://github.com/jaewoo4200/ClaudeUsage/releases/download/v1.8.1/ClaudeUsage-1.8.1.dmg) ([all releases](https://github.com/jaewoo4200/ClaudeUsage/releases))
+1. Download [ClaudeUsage-1.8.2.dmg](https://github.com/jaewoo4200/ClaudeUsage/releases/download/v1.8.2/ClaudeUsage-1.8.2.dmg) ([all releases](https://github.com/jaewoo4200/ClaudeUsage/releases))
 2. Open the dmg → drag to `Applications`
 3. Before launching, please read ⬇️ [**Read before first launch**](#-read-before-first-launch)!
 
@@ -376,6 +380,8 @@ A drop of at least 15 percentage points followed by pressure below 60% produces 
 
 In the same Release/Aura horizontal-widget Focused fixture, average Auto-mode app CPU fell from 10.305% to 2.314%. This is a 12-second UI-only sample with account fetching disabled, not a whole-system power result or a guarantee across Macs. See [measurement conditions and limits](docs/PERFORMANCE_AND_PORTABILITY.md).
 
+**1.8.2:** Each gauge ticks at its next displayed time boundary. A memory-only cache stores parsed usage metadata for up to 128 files and an estimated 8 MiB per provider. Changed files are reparsed. [Measurement conditions and validation](docs/PERFORMANCE_AND_PORTABILITY.md#macos-182)
+
 > **Performance note:** On 2026-07-10, a 12-second horizontal-widget render-path sample on this Mac measured the installed v1.3.2 at about 31% average and 46.4% peak CPU. The v1.4.0 Release UI harness measured 1.5% average and 3.6% peak in Auto/Calm. The latter disabled account synchronization to isolate UI cost, so real usage varies with refresh activity and hardware.
 
 See the [widget performance notes](docs/WIDGET_PERFORMANCE.md) for current measurements and in-development hide/drag improvements. These changes are not yet included in a public release.
@@ -457,7 +463,7 @@ xcodebuild -project ClaudeUsage.xcodeproj -scheme ClaudeUsage build
 
 ```bash
 ./scripts/build-dmg.sh
-# → build/ClaudeUsage-1.8.1.dmg (supports Intel + Apple Silicon)
+# → build/ClaudeUsage-1.8.2.dmg (supports Intel + Apple Silicon)
 ```
 
 ### Regenerate icon

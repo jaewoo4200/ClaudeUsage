@@ -90,6 +90,12 @@ final class MimoAnimationTests: XCTestCase {
         XCTAssertNil(view.parts[.shell]?.animationKeys())
         let animation = try XCTUnwrap(hand.animation(forKey: "transform.translation.y"))
         XCTAssertEqual(animation.preferredFrameRateRange.preferred, 24)
+        let revision = view.artworkRevision
+        view.setAnimationActive(false)
+        XCTAssertTrue(view.parts.values.allSatisfy { ($0.animationKeys() ?? []).isEmpty })
+        view.setAnimationActive(true)
+        XCTAssertNotNil(hand.animation(forKey: "transform.translation.y"))
+        XCTAssertEqual(view.artworkRevision, revision, "Visibility changes must reuse textures")
         window.contentView = nil
         XCTAssertTrue(view.parts.values.allSatisfy { ($0.animationKeys() ?? []).isEmpty })
         window.contentView = view

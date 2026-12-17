@@ -9,12 +9,14 @@ struct MimoLayerCharacter: NSViewRepresentable {
     let stateColor: Color
     let size: CGFloat
     let mode: MimoAnimationMode
+    var active = true
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
 
     func makeNSView(context: Context) -> MimoLayerView { MimoLayerView() }
 
     func updateNSView(_ view: MimoLayerView, context: Context) {
+        view.setAnimationActive(active)
         view.configure(.init(mood: mood, pressure: pressure, theme: theme, stateColor: stateColor,
                              size: size, mode: mode, colorScheme: colorScheme, scale: displayScale))
     }
@@ -43,6 +45,7 @@ final class MimoLayerView: NSView {
     private(set) var configuration: Configuration?
     private(set) var parts: [Part: CALayer] = [:]
     private(set) var artworkRevision = 0
+    private var animationActive = true
     override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -158,8 +161,14 @@ final class MimoLayerView: NSView {
 
     func stopAnimations() { parts.values.forEach { $0.removeAllAnimations() } }
 
+    func setAnimationActive(_ active: Bool) {
+        guard animationActive != active else { return }
+        animationActive = active
+        if active, window != nil { startAnimations() } else { stopAnimations() }
+    }
+
     private func startAnimations() {
-        guard let c = configuration, c.mode != .still else { return }
+        guard animationActive, let c = configuration, c.mode != .still else { return }
         stopAnimations()
         let mood = c.mood
         func rotation(_ part: Part, frequency: Double, _ angle: (MimoPose) -> Double) {

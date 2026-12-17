@@ -273,6 +273,7 @@ struct MimoAvatar: View {
     var animationActive: Bool = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.usageSurfaceActive) private var surfaceActive
 
     var body: some View {
         let tokens = theme.tokens
@@ -298,8 +299,8 @@ struct MimoAvatar: View {
     private func character(tokens: DesignTokens, stateColor: Color) -> some View {
         if kind == .codex {
             CodexPetAvatar(mood: mood, size: size,
-                           animated: !reduceMotion && animationActive && animationMode != .still,
-                           time: reduceMotion ? 0 : animationTime, refreshActive: animationActive)
+                           animated: !reduceMotion && animationActive && surfaceActive && animationMode != .still,
+                           time: reduceMotion ? 0 : animationTime, refreshActive: animationActive && surfaceActive)
         } else if let animationTime {
             CompanionCharacter(
                 kind: kind,
@@ -311,11 +312,12 @@ struct MimoAvatar: View {
                 size: size,
                 time: reduceMotion ? 0 : animationTime
             )
-        } else if kind == .mimo, !reduceMotion, animationActive, animationMode != .still {
+        } else if kind == .mimo, !reduceMotion, animationMode != .still {
             MimoLayerCharacter(mood: mood, pressure: pressure, theme: theme,
-                               stateColor: stateColor, size: size, mode: animationMode)
+                               stateColor: stateColor, size: size, mode: animationMode,
+                               active: animationActive && surfaceActive)
         } else if !reduceMotion,
-                  animationActive,
+                  animationActive && surfaceActive,
                   let interval = animationMode.updateInterval(for: mood) {
             TimelineView(.periodic(from: .now, by: interval)) { context in
                 let elapsed = context.date.timeIntervalSinceReferenceDate

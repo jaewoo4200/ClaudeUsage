@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <b>👉 <a href="https://jaewoo4200.github.io/ClaudeUsage/">공식 사이트</a> · <a href="https://github.com/jaewoo4200/ClaudeUsage/releases/download/v1.8.1/ClaudeUsage-1.8.1.dmg">v1.8.1 다운로드</a> · <a href="#-처음-실행할-때-읽어주세요">처음 실행 가이드</a></b>
+  <b>👉 <a href="https://jaewoo4200.github.io/ClaudeUsage/">공식 사이트</a> · <a href="https://github.com/jaewoo4200/ClaudeUsage/releases/download/v1.8.2/ClaudeUsage-1.8.2.dmg">v1.8.2 다운로드</a> · <a href="#-처음-실행할-때-읽어주세요">처음 실행 가이드</a></b>
 </p>
 
 ---
@@ -66,6 +66,10 @@ Claude 서버가 제공하는 `seven_day_breakdown`을 **주간 사용량의 서
 Codex는 현재 연동하는 응답에서 한도별 사용률과 계정 단위 일별 토큰을 제공하지만, Claude와 같은 서비스별 구성 비율은 제공하지 않습니다(2026-09-17 확인). Spark 등의 별도 한도 사용률은 전체 사용량에서 차지하는 비중이 아니므로 합산하거나 구성 비율로 바꾸지 않습니다. [OpenAI 공식 App Server 문서](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt)
 
 ## 📸 스크린샷
+
+### 1.8.2: 위젯과 메뉴바 드롭다운 CPU 사용량 개선
+
+위젯과 드롭다운이 보이지 않을 때는 카운트다운과 애니메이션을 멈추고, 다시 열면 현재 시간에 맞춰 표시합니다. 보이는 Mimo의 움직임과 서비스 조회 주기는 그대로입니다. Claude Code와 Codex의 로컬 사용량을 집계할 때는 변경되지 않은 파일의 분석 결과를 재사용합니다. [1.8.2 변경 내역](docs/releases/v1.8.2.md)
 
 ### 1.8.1: Claude 초기화까지 남은 시간 표시 수정
 
@@ -212,7 +216,7 @@ Claude가 초기화 시각을 소수점 없이 보낼 때 메뉴바와 위젯에
 
 ## 🚀 설치 (사용자)
 
-1. [ClaudeUsage-1.8.1.dmg](https://github.com/jaewoo4200/ClaudeUsage/releases/download/v1.8.1/ClaudeUsage-1.8.1.dmg) 다운로드 ([모든 릴리스](https://github.com/jaewoo4200/ClaudeUsage/releases))
+1. [ClaudeUsage-1.8.2.dmg](https://github.com/jaewoo4200/ClaudeUsage/releases/download/v1.8.2/ClaudeUsage-1.8.2.dmg) 다운로드 ([모든 릴리스](https://github.com/jaewoo4200/ClaudeUsage/releases))
 2. dmg 열기 → `Applications` 폴더로 드래그
 3. 처음 실행 전 ⬇️ [**처음 실행 가이드**](#-처음-실행할-때-읽어주세요)를 꼭 한 번 봐주세요!
 
@@ -389,6 +393,8 @@ Spark 표시를 끄면 Spark 전용 한도는 계산에서도 제외되고, 표�
 
 같은 Release/Aura 가로 위젯·집중 상태의 UI 전용 측정에서 자동 모드 앱 CPU 평균은 10.305%에서 2.314%로 감소했습니다. 계정 조회가 꺼진 12초 표본이며 시스템 전체 전력이나 모든 Mac의 수치를 보장하지 않습니다. [측정 조건과 한계](docs/PERFORMANCE_AND_PORTABILITY.md)
 
+**1.8.2:** 각 게이지는 표시하는 숫자가 바뀌는 시점에 맞춰 갱신합니다. 로컬 로그 캐시는 서비스별로 파일 128개, 추정 용량 8MiB 이내의 집계 정보만 메모리에 유지합니다. 변경된 파일은 다시 읽습니다. [측정 조건과 검증 결과](docs/PERFORMANCE_AND_PORTABILITY.md#macos-182)
+
 > **성능 참고:** 2026-07-10 이 Mac의 가로 위젯·Mimo 자동/편안 상태에서 12초 렌더링 경로를 측정한 결과, v1.3.2 설치본은 평균 약 31%·최대 46.4% CPU였고 v1.4.0 Release UI 측정 빌드는 평균 1.5%·최대 3.6%였습니다. 후자는 계정 동기화를 끈 UI 전용 측정이라 실제 사용 수치는 새로고침 시점과 Mac 환경에 따라 달라질 수 있습니다.
 
 개발 중인 위젯 숨기기·드래그 개선과 최신 측정 조건은 [위젯 성능 점검 기록](docs/WIDGET_PERFORMANCE.md)에 정리했습니다. 이 변경은 아직 공개 릴리즈에 포함되지 않았습니다.
@@ -470,7 +476,7 @@ xcodebuild -project ClaudeUsage.xcodeproj -scheme ClaudeUsage build
 
 ```bash
 ./scripts/build-dmg.sh
-# → build/ClaudeUsage-1.8.1.dmg (Intel + Apple Silicon 둘 다 지원)
+# → build/ClaudeUsage-1.8.2.dmg (Intel + Apple Silicon 둘 다 지원)
 ```
 
 ### 아이콘 재생성

@@ -1,5 +1,6 @@
 import AppKit
 import Darwin
+import SwiftUI
 import XCTest
 @testable import ClaudeUsage
 
@@ -47,19 +48,20 @@ final class WidgetResourceTests: XCTestCase {
             .flatMap(ThemeKind.init(rawValue:)) ?? .daangn
         let vm = UsageViewModel(autoStart: false)
         let now = Date()
+        let weeklyOnly = ProcessInfo.processInfo.environment["CLAUDE_USAGE_PROFILE_WEEKLY"] == "1"
         vm.state = .loaded(AccountSnapshot(
             organization: .init(uuid: "profile-fixture", name: nil, capabilities: ["claude_max"], rateLimitTier: "max_20x"),
-            usage: .init(fiveHour: .init(utilization: 58, resetsAt: now.addingTimeInterval(9_000)),
+            usage: .init(fiveHour: weeklyOnly ? nil : .init(utilization: 58, resetsAt: now.addingTimeInterval(9_000)),
                          sevenDay: .init(utilization: 18, resetsAt: now.addingTimeInterval(300_000)),
                          sevenDayFable: .init(utilization: 24, resetsAt: now.addingTimeInterval(300_000)))
         ))
         vm.openAIState = .loaded(OpenAIUsageData(
             planType: "pro", rateLimit: .init(
-                primaryWindow: .init(usedPercent: 42, resetAt: nil, resetAfterSeconds: 5_400, limitWindowSeconds: 18_000),
+                primaryWindow: weeklyOnly ? nil : .init(usedPercent: 42, resetAt: nil, resetAfterSeconds: 5_400, limitWindowSeconds: 18_000),
                 secondaryWindow: .init(usedPercent: 28, resetAt: nil, resetAfterSeconds: 400_000, limitWindowSeconds: 604_800)
             ), codeReviewRateLimit: nil, additionalRateLimits: []
         ))
-        measureCPU(phase: "opening-\(theme.current.rawValue)", duration: 3) {
+        await measureCPU(phase: "opening-\(theme.current.rawValue)", duration: 3) {
             delegate.showWidget(viewModel: vm)
         }
         func mimoViews(in view: NSView) -> [MimoLayerView] {
@@ -67,7 +69,7 @@ final class WidgetResourceTests: XCTestCase {
         }
         let content = try XCTUnwrap(delegate.widgetWindows[.combined]?.contentView)
         let animatedMimo = try XCTUnwrap(mimoViews(in: content).first)
-        XCTAssertNotNil(animatedMimo.parts[.leftHand]?.animation(forKey: "transform.translation.y"))
+        XCTAssertFalse(animatedMimo.parts.values.allSatisfy { ($0.animationKeys() ?? []).isEmpty })
         if let value = ProcessInfo.processInfo.environment["CLAUDE_USAGE_PREVIEW_SECONDS"],
            let duration = Double(value), duration > 0 {
             let panel = try XCTUnwrap(delegate.widgetWindows[.combined])
@@ -78,21 +80,50 @@ final class WidgetResourceTests: XCTestCase {
             print("[WidgetPreview] final=\(panel.frame) visible=\(panel.isVisible) dragging=\(panel.isDraggingWidget)")
             return
         }
-        measureCPU(phase: "visible-auto")
+        await measureCPU(phase: "visible-auto")
         settings.mimoAnimationMode = .still
-        measureCPU(phase: "visible-still")
+        await measureCPU(phase: "visible-still")
         delegate.hideWidget()
-        measureCPU(phase: "hidden")
+        await measureCPU(phase: "hidden")
+
+        // A retained AppKit host exercises the dropdown content, not MenuBarExtra's private lifecycle.
+        guard ProcessInfo.processInfo.environment["CLAUDE_USAGE_PROFILE_DROPDOWN"] == "1" else { return }
+        settings.mimoAnimationMode = .automatic
+        let window = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 360, height: 640),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.contentView = nil; window.close() }
+        await measureCPU(phase: "dropdown-opening", duration: 3) {
+            window.contentView = NSHostingView(rootView: MenuBarContentView()
+                .environmentObject(vm).environmentObject(delegate).environmentObject(settings)
+                .environmentObject(theme).environmentObject(LanguageStore.shared)
+                .environmentObject(UsageHistoryStore.shared))
+            window.orderFrontRegardless()
+        }
+        await measureCPU(phase: "dropdown-visible-auto")
+        let dropdownContent = try XCTUnwrap(window.contentView)
+        let dropdownMimo = try XCTUnwrap(mimoViews(in: dropdownContent).first)
+        XCTAssertFalse(dropdownMimo.parts.values.allSatisfy { ($0.animationKeys() ?? []).isEmpty })
+        let artworkRevision = dropdownMimo.artworkRevision
+        window.orderOut(nil)
+        await measureCPU(phase: "dropdown-hidden-retained")
+        if ProcessInfo.processInfo.environment["CLAUDE_USAGE_EXPECT_HIDDEN_PAUSE"] == "1" {
+            XCTAssertTrue(dropdownMimo.parts.values.allSatisfy { ($0.animationKeys() ?? []).isEmpty })
+        }
+        window.orderFrontRegardless()
+        await measureCPU(phase: "dropdown-reopened-auto")
+        XCTAssertFalse(dropdownMimo.parts.values.allSatisfy { ($0.animationKeys() ?? []).isEmpty })
+        XCTAssertEqual(dropdownMimo.artworkRevision, artworkRevision)
     }
 
     @MainActor
-    private func measureCPU(phase: String, duration: TimeInterval = 12, action: () -> Void = {}) {
-        RunLoop.main.run(until: Date().addingTimeInterval(1))
+    private func measureCPU(phase: String, duration: TimeInterval = 12, action: () -> Void = {}) async {
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
         var before = rusage(), after = rusage()
         getrusage(RUSAGE_SELF, &before)
         let start = ProcessInfo.processInfo.systemUptime
         action()
-        RunLoop.main.run(until: Date().addingTimeInterval(duration))
+        try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
         let elapsed = ProcessInfo.processInfo.systemUptime - start
         getrusage(RUSAGE_SELF, &after)
         func seconds(_ value: timeval) -> Double { Double(value.tv_sec) + Double(value.tv_usec) / 1_000_000 }

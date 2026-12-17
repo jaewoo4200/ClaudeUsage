@@ -1,5 +1,6 @@
 import XCTest
 import SwiftUI
+import Darwin
 @testable import ClaudeUsage
 
 final class TokenCostTests: XCTestCase {
@@ -172,6 +173,177 @@ final class TokenCostTests: XCTestCase {
     }
 
     private var timestamp: String { ISO8601DateFormatter().string(from: now.addingTimeInterval(-60)) }
+
+    func testProfileColdAndUnchangedLocalLogs() async throws {
+        guard ProcessInfo.processInfo.environment["CLAUDE_USAGE_PROFILE_LOGS"] == "1" else {
+            throw XCTSkip("Opt-in synthetic local log cache measurement")
+        }
+        let root = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let claudeRoot = root.appendingPathComponent("claude")
+        let codexRoot = root.appendingPathComponent("codex")
+        for file in 0..<20 {
+            var codexRows = [context("a", "gpt-6.1-sol")]
+            var claudeRows: [[String: Any]] = []
+            for record in 0..<15 {
+                let id = "\(file)-\(record)"
+                codexRows.append(["type": "response_item", "payload": ["text": String(repeating: "x", count: 65_536)]])
+                codexRows.append(request(id: id, turn: "a"))
+                claudeRows.append(["timestamp": timestamp, "requestId": id,
+                                   "message": ["id": id, "model": "claude-opus-5-5",
+                                               "content": String(repeating: "x", count: 65_536),
+                                               "usage": ["input_tokens": 100, "output_tokens": 20]]])
+            }
+            try write(codexRows, root: codexRoot, path: "sessions/\(file).jsonl")
+            try write(claudeRows, root: claudeRoot, path: "project/\(file).jsonl")
+        }
+        func measured<T>(_ phase: String, action: () async -> T) async -> T {
+            var before = rusage(), after = rusage()
+            getrusage(RUSAGE_SELF, &before)
+            let start = ProcessInfo.processInfo.systemUptime
+            let result = await action()
+            let wall = ProcessInfo.processInfo.systemUptime - start
+            getrusage(RUSAGE_SELF, &after)
+            func seconds(_ value: timeval) -> Double { Double(value.tv_sec) + Double(value.tv_usec) / 1_000_000 }
+            let cpu = seconds(after.ru_utime) + seconds(after.ru_stime) - seconds(before.ru_utime) - seconds(before.ru_stime)
+            print(String(format: "[LocalUsageProfile] %@ cpu=%.6fs wall=%.6fs", phase, cpu, wall))
+            return result
+        }
+        let codexCold = await measured("codex-cold") { CodexLocalCostService.scan(now: now, rootURL: codexRoot) }
+        let codexWarm = await measured("codex-unchanged") { CodexLocalCostService.scan(now: now, rootURL: codexRoot) }
+        XCTAssertEqual(codexCold, codexWarm)
+        XCTAssertEqual(codexWarm?.pricedRecords, 300)
+        let claudeCold = await measured("claude-cold") { await ClaudeLocalTokenUsageService.fetch(now: now, rootURL: claudeRoot) }
+        let claudeWarm = await measured("claude-unchanged") { await ClaudeLocalTokenUsageService.fetch(now: now, rootURL: claudeRoot) }
+        XCTAssertEqual(claudeCold, claudeWarm)
+        XCTAssertEqual(claudeWarm?.todayTokens, 36_000)
+        XCTAssertEqual(claudeWarm?.estimatedCost?.pricedRecords, 300)
+    }
+
+    func testParsedFileCacheReusesUnchangedFilesAndInvalidatesRewritesReplacementAndDay() throws {
+        let root = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let file = root.appendingPathComponent("usage.jsonl")
+        try Data("one".utf8).write(to: file)
+        let modified = try FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate]
+        let cache = LocalUsageFileCache<Int>()
+        var reads = 0
+        let day = Calendar.current.startOfDay(for: now)
+        func read(_ date: Date = now) -> Int {
+            cache.read(file, day: Calendar.current.startOfDay(for: date), now: date) {
+                reads += 1
+                return .init(value: reads, estimatedBytes: 100)
+            }
+        }
+        XCTAssertEqual(read(), 1)
+        XCTAssertEqual(read(now.addingTimeInterval(300)), 1)
+        try Data("two".utf8).write(to: file)
+        try FileManager.default.setAttributes([.modificationDate: try XCTUnwrap(modified)], ofItemAtPath: file.path)
+        XCTAssertEqual(read(), 2, "Same-size rewrite with restored mtime must invalidate via ctime")
+        try Data("tri".utf8).write(to: file, options: .atomic)
+        try FileManager.default.setAttributes([.modificationDate: try XCTUnwrap(modified)], ofItemAtPath: file.path)
+        XCTAssertEqual(read(), 3, "Replaced file identity must invalidate")
+        try Data("longer".utf8).write(to: file)
+        XCTAssertEqual(read(), 4)
+        try Data().write(to: file)
+        XCTAssertEqual(read(), 5)
+        XCTAssertEqual(read(day.addingTimeInterval(86_400)), 6)
+        try FileManager.default.removeItem(at: file)
+        XCTAssertEqual(read(), 7)
+        XCTAssertEqual(read(), 8, "Missing files must not be cached")
+    }
+
+    func testParsedFileCacheRejectsIncompleteFutureAndOversizedEntries() throws {
+        let root = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let file = root.appendingPathComponent("usage.jsonl")
+        try Data("data".utf8).write(to: file)
+        let cache = LocalUsageFileCache<Int>(byteLimit: 200, fileLimit: 1)
+        let day = Calendar.current.startOfDay(for: now)
+        var reads = 0
+        func read(_ date: Date, complete: Bool = true, bytes: Int = 100) -> Int {
+            cache.read(file, day: day, now: date) {
+                reads += 1
+                return .init(value: reads, estimatedBytes: bytes, complete: complete,
+                             validUntil: now.addingTimeInterval(60))
+            }
+        }
+        XCTAssertEqual(read(now, complete: false), 1)
+        XCTAssertEqual(read(now, bytes: 300), 2)
+        XCTAssertEqual(read(now), 3)
+        XCTAssertEqual(read(now.addingTimeInterval(30)), 3)
+        XCTAssertEqual(read(now.addingTimeInterval(60)), 4)
+        XCTAssertEqual(read(now.addingTimeInterval(-1)), 5, "Clock rollback must reparse")
+        let other = root.appendingPathComponent("other.jsonl")
+        try Data("data".utf8).write(to: other)
+        _ = cache.read(other, day: day, now: now) { .init(value: 10, estimatedBytes: 100) }
+        XCTAssertEqual(read(now), 6, "File-count eviction must bound retained memory")
+    }
+
+    func testCachedCodexAggregationKeepsArchiveDedupAppendDeleteAndFutureRecords() throws {
+        let root = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let first = request(id: "one", turn: "a")
+        let base = [context("a", "gpt-6.1-sol"), first]
+        try write(base, root: root, path: "sessions/a.jsonl")
+        func scan(_ date: Date = now) throws -> TokenCostEstimate {
+            try XCTUnwrap(CodexLocalCostService.scan(now: date, rootURL: root))
+        }
+        XCTAssertEqual(try scan().pricedRecords, 1)
+        XCTAssertEqual(try scan().pricedRecords, 1)
+        try write(base, root: root, path: "archived_sessions/a.jsonl")
+        XCTAssertEqual(try scan().pricedRecords, 1)
+        try write(base + [request(id: "two", turn: "a")], root: root, path: "sessions/a.jsonl")
+        XCTAssertEqual(try scan().pricedRecords, 2)
+        try FileManager.default.removeItem(at: root.appendingPathComponent("sessions/a.jsonl"))
+        XCTAssertEqual(try scan().pricedRecords, 1)
+        var future = request(id: "future", turn: "a")
+        future["timestamp"] = ISO8601DateFormatter().string(from: now.addingTimeInterval(60))
+        try write(base + [future], root: root, path: "archived_sessions/a.jsonl")
+        XCTAssertEqual(try scan().pricedRecords, 1)
+        XCTAssertEqual(try scan(now.addingTimeInterval(60)).pricedRecords, 2)
+        XCTAssertEqual(try scan(now.addingTimeInterval(86_400)).pricedRecords, 0)
+    }
+
+    func testCachedPartialLineIsReparsedWhenCompleted() throws {
+        let root = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try write([context("a", "gpt-6.1-sol")], root: root, path: "sessions/a.jsonl")
+        let url = root.appendingPathComponent("sessions/a.jsonl")
+        let record = try JSONSerialization.data(withJSONObject: request(id: "partial", turn: "a"))
+        let handle = try FileHandle(forWritingTo: url)
+        defer { try? handle.close() }
+        try handle.seekToEnd()
+        try handle.write(contentsOf: record.prefix(record.count / 2))
+        XCTAssertEqual(CodexLocalCostService.scan(now: now, rootURL: root)?.pricedRecords, 0)
+        try handle.write(contentsOf: record.suffix(record.count - record.count / 2))
+        try handle.write(contentsOf: Data([10]))
+        XCTAssertEqual(CodexLocalCostService.scan(now: now, rootURL: root)?.pricedRecords, 1)
+    }
+
+    func testCachedClaudeAggregationKeepsStreamingDedupAndTruncation() async throws {
+        let root = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        func row(_ output: Int) -> [String: Any] {
+            ["timestamp": timestamp, "requestId": "request", "message": ["id": "message", "model": "claude-opus-5-5",
+                "usage": ["input_tokens": 100, "output_tokens": output]]]
+        }
+        try write([row(10)], root: root, path: "project/a.jsonl")
+        var value = await ClaudeLocalTokenUsageService.fetch(now: now, rootURL: root)
+        XCTAssertEqual(value?.todayTokens, 110)
+        value = await ClaudeLocalTokenUsageService.fetch(now: now, rootURL: root)
+        XCTAssertEqual(value?.todayTokens, 110)
+        try write([row(10), row(20)], root: root, path: "project/b.jsonl")
+        value = await ClaudeLocalTokenUsageService.fetch(now: now, rootURL: root)
+        XCTAssertEqual(value?.todayTokens, 120)
+        XCTAssertEqual(value?.estimatedCost?.pricedRecords, 1)
+        try write([], root: root, path: "project/b.jsonl")
+        value = await ClaudeLocalTokenUsageService.fetch(now: now, rootURL: root)
+        XCTAssertEqual(value?.todayTokens, 110)
+    }
+
     private func temporaryDirectory() -> URL { FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString) }
     private func context(_ turn: String, _ model: String) -> [String: Any] {
         ["type": "turn_context", "timestamp": timestamp, "payload": ["turn_id": turn, "model": model]]
