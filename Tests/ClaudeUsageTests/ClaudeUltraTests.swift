@@ -2,6 +2,66 @@ import XCTest
 @testable import ClaudeUsage
 
 final class ClaudeUltraTests: XCTestCase {
+    @MainActor
+    func testWeeklyAndFableCountdownWithWholeSecondReset() throws {
+        let vm = UsageViewModel(autoStart: false)
+        let usage = try UsageData.decode(from: Data("""
+        {
+          "seven_day":{"utilization":91,"resets_at":"2026-12-19T10:00:00+00:00"},
+          "seven_day_fable":{"utilization":50}
+        }
+        """.utf8))
+        vm.state = .loaded(AccountSnapshot(
+            organization: .init(uuid: "fixture", name: nil, capabilities: ["chat"], rateLimitTier: "ultra"),
+            usage: usage
+        ))
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-17T09:30:00Z"))
+        XCTAssertEqual(vm.claudeDisplayMetrics.map(\.utilization), [91, 50])
+        for metric in vm.claudeDisplayMetrics {
+            XCTAssertEqual(metric.resetsAt, now.addingTimeInterval(174_600))
+            XCTAssertEqual(GaugeCountdown.text(resetsAt: metric.resetsAt, isWeekly: metric.isWeekly,
+                                               now: now, short: true), "2d 0h")
+        }
+    }
+
+    func testClaudeResetDatePrecisionAndOffsetsAcrossWindows() throws {
+        let base = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-19T10:00:00Z"))
+        let usage = try UsageData.decode(from: Data("""
+        {
+          "five_hour":{"utilization":23,"resets_at":"2026-12-19T10:00:00Z"},
+          "seven_day":{"utilization":91,"resets_at":"2026-12-19T19:00:00+09:00"},
+          "seven_day_omelette":{"utilization":35,"resets_at":"2026-12-19T10:00:00.125Z"},
+          "seven_day_other":{"utilization":9,"resets_at":"2026-12-19T10:00:00.000000+00:00"}
+        }
+        """.utf8))
+        XCTAssertEqual(usage.fiveHour?.resetsAt, base)
+        XCTAssertEqual(usage.sevenDay?.resetsAt, base)
+        XCTAssertEqual(usage.sevenDayOmelette?.resetsAt, base.addingTimeInterval(0.125))
+        XCTAssertEqual(usage.additionalSevenDayWindows["seven_day_other"]?.resetsAt, base)
+    }
+
+    func testFableParsesItsOwnWholeSecondResetWithoutWeeklyDate() throws {
+        let usage = try UsageData.decode(from: Data("""
+        {"seven_day":{"utilization":31,"resets_at":null},
+         "limits":[{"model":"Fable","usage_percent":50,"reset_at":"2026-12-19T10:00:00Z"}]}
+        """.utf8))
+        XCTAssertNil(usage.sevenDay?.resetsAt)
+        XCTAssertEqual(try XCTUnwrap(usage.sevenDayFable?.resetsAt),
+                       ISO8601DateFormatter().date(from: "2026-12-19T10:00:00Z"))
+    }
+
+    func testUnknownResetPreservesUtilizationWithoutInventingTime() throws {
+        for reset in ["null", "false", "{}", #""invalid""#, #""2026-12-19""#] {
+            let usage = try UsageData.decode(from: Data("""
+            {"seven_day":{"utilization":91,"resets_at":\(reset)},"seven_day_fable":{"utilization":50}}
+            """.utf8))
+            XCTAssertEqual(usage.sevenDay?.utilization, 91)
+            XCTAssertEqual(usage.sevenDayFable?.utilization, 50)
+            XCTAssertNil(usage.sevenDay?.resetsAt)
+            XCTAssertNil(usage.sevenDayFable?.resetsAt)
+        }
+    }
+
     func testUltraRecognizesNewAndLegacyPlanIdentifiers() throws {
         for tier in ["ultra", "default_claude_ultra", "ULTRA", "max_20x", "default_claude_max_20x"] {
             let organization = Organization(uuid: "fixture", name: nil,

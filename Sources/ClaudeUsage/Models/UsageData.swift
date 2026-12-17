@@ -21,11 +21,7 @@ struct UsageWindow: Codable, Equatable {
             throw DecodingError.dataCorruptedError(forKey: .utilization, in: c, debugDescription: "Invalid usage percentage")
         }
         self.utilization = utilization
-        if let str = try? c.decode(String.self, forKey: .resetsAt) {
-            self.resetsAt = ISO8601DateFormatter.shared.date(from: str)
-        } else {
-            self.resetsAt = nil
-        }
+        self.resetsAt = ISO8601DateFormatter.claudeDate(try? c.decode(String.self, forKey: .resetsAt))
     }
 }
 
@@ -355,8 +351,7 @@ struct UsageData: Codable, Equatable {
     private static func resetDate(from object: [String: Any]) -> Date? {
         let resetKeys = ["resets_at", "reset_at", "resetsAt", "resetAt", "reset_time", "resetTime"]
         for key in resetKeys {
-            guard let value = stringValue(object[key]) else { continue }
-            if let date = ISO8601DateFormatter.shared.date(from: value) {
+            if let date = ISO8601DateFormatter.claudeDate(object[key] as? String) {
                 return date
             }
         }
@@ -582,6 +577,14 @@ struct AccountSnapshot: Equatable {
 }
 
 extension ISO8601DateFormatter {
+    private static let wholeSeconds = ISO8601DateFormatter()
+
+    // Foundation's fractional-seconds formatter rejects otherwise valid whole-second timestamps.
+    static func claudeDate(_ raw: String?) -> Date? {
+        guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+        return shared.date(from: value) ?? wholeSeconds.date(from: value)
+    }
+
     static let shared: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]

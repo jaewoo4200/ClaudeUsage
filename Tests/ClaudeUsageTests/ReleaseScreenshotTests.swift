@@ -50,22 +50,36 @@ final class ReleaseScreenshotTests: XCTestCase {
         settings.mimoAnimationMode = .still
         settings.companionKind = .mimo
         let now = Date()
-        let breakdown = try JSONDecoder().decode(UsageBreakdown.self, from: Data("""
+        let breakdownJSON = """
         {"as_of":"\(ISO8601DateFormatter().string(from: now))","rows":[
           {"key":"claude_code","display_name":"Claude Code","percent":72},
           {"key":"chat","display_name":"Chats","percent":20},
           {"key":"cowork","display_name":"Cowork","percent":6},
           {"key":"other","display_name":"Other","percent":2}
         ]}
-        """.utf8))
-        vm.state = .loaded(AccountSnapshot(
-            organization: .init(uuid: "demo", name: "Demo", capabilities: ["claude_max"], rateLimitTier: "max_20x"),
-            usage: .init(
-                fiveHour: verifiedUltra ? nil : .init(utilization: 38, resetsAt: now.addingTimeInterval(9_000)),
-                sevenDay: .init(utilization: verifiedUltra ? 88 : 18, resetsAt: now.addingTimeInterval(300_000)),
-                sevenDayFable: .init(utilization: verifiedUltra ? 64 : 24, resetsAt: now.addingTimeInterval(300_000)),
+        """
+        let breakdown = try JSONDecoder().decode(UsageBreakdown.self, from: Data(breakdownJSON.utf8))
+        let weeklyReset = now.addingTimeInterval(300_000)
+        let usage: UsageData
+        if verifiedUltra {
+            let reset = ISO8601DateFormatter().string(from: weeklyReset)
+            usage = try UsageData.decode(from: Data("""
+            {"seven_day":{"utilization":91,"resets_at":"\(reset)"},
+             "seven_day_fable":{"utilization":50},"seven_day_breakdown":\(breakdownJSON)}
+            """.utf8))
+            let parsed = try XCTUnwrap(usage.sevenDay?.resetsAt)
+            XCTAssertEqual(usage.sevenDayFable?.resetsAt, parsed)
+        } else {
+            usage = .init(
+                fiveHour: .init(utilization: 38, resetsAt: now.addingTimeInterval(9_000)),
+                sevenDay: .init(utilization: 18, resetsAt: weeklyReset),
+                sevenDayFable: .init(utilization: 24, resetsAt: weeklyReset),
                 sevenDayBreakdown: breakdown
             )
+        }
+        vm.state = .loaded(AccountSnapshot(
+            organization: .init(uuid: "demo", name: "Demo", capabilities: ["claude_max"], rateLimitTier: "max_20x"),
+            usage: usage
         ))
         let dateFormatter = DateFormatter()
         dateFormatter.locale = Locale(identifier: "en_US_POSIX")
