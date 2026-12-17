@@ -376,6 +376,8 @@ A drop of at least 15 percentage points followed by pressure below 60% produces 
 
 In the same Release/Aura horizontal-widget Focused fixture, average Auto-mode app CPU fell from 10.305% to 2.314%. This is a 12-second UI-only sample with account fetching disabled, not a whole-system power result or a guarantee across Macs. See [measurement conditions and limits](docs/PERFORMANCE_AND_PORTABILITY.md).
 
+**Next patch, not yet published:** Hidden widgets/dropdowns pause animation and display updates, then resume at the current time when shown. Gauges update independently at their displayed precision. Local token/cost scans reuse unchanged files' parsed usage metadata in a bounded memory cache; changed files are reparsed. Provider polling and visible Mimo motion are preserved. See [scope and verification](docs/PERFORMANCE_AND_PORTABILITY.md#unreleased-resource-patch-2026-12-02).
+
 > **Performance note:** On 2026-07-10, a 12-second horizontal-widget render-path sample on this Mac measured the installed v1.3.2 at about 31% average and 46.4% peak CPU. The v1.4.0 Release UI harness measured 1.5% average and 3.6% peak in Auto/Calm. The latter disabled account synchronization to isolate UI cost, so real usage varies with refresh activity and hardware.
 
 See the [widget performance notes](docs/WIDGET_PERFORMANCE.md) for current measurements and in-development hide/drag improvements. These changes are not yet included in a public release.

@@ -10,6 +10,7 @@ struct MenuBarContentView: View {
             .padding(20)
             .background(theme.current.tokens.bg)
             .id("\(language.current.rawValue)-\(theme.current.rawValue)")
+            .modifier(UsageSurfaceActivity())
     }
 }
 
@@ -314,6 +315,7 @@ private struct ProviderErrorView: View {
 }
 
 private struct FooterRow: View {
+    @Environment(\.usageSurfaceActive) private var surfaceActive
     @EnvironmentObject var vm: UsageViewModel
     @EnvironmentObject var appDelegate: AppDelegate
     @EnvironmentObject var theme: ThemeStore
@@ -368,12 +370,12 @@ private struct FooterRow: View {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(tokens.textTertiary)
-                    .rotationEffect(.degrees(vm.isRefreshing ? 360 : 0))
+                    .rotationEffect(.degrees(vm.isRefreshing && surfaceActive ? 360 : 0))
                     .animation(
-                        vm.isRefreshing
+                        vm.isRefreshing && surfaceActive
                             ? .linear(duration: 0.8).repeatForever(autoreverses: false)
-                            : .default,
-                        value: vm.isRefreshing
+                            : nil,
+                        value: vm.isRefreshing && surfaceActive
                     )
             }
             .buttonStyle(.plain)

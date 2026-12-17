@@ -257,4 +257,92 @@ final class WidgetInteractionTests: TwoProviderWidgetTestCase {
         XCTAssertEqual(dates[2].timeIntervalSince(dates[1]), 1, accuracy: 0.001)
         _ = entries.next()
     }
+
+    func testShortWeeklyScheduleUsesHourThenMinuteBoundariesAndPausesWhenHidden() throws {
+        let now = Date(timeIntervalSinceReferenceDate: 10_000)
+        let reset = now.addingTimeInterval(86_400 + 65.5)
+        var entries = UsageCountdownSchedule(resetsAt: reset, isWeekly: true, shortWeekly: true)
+            .entries(from: now, mode: .normal)
+        XCTAssertEqual(entries.next(), now)
+        let first = try XCTUnwrap(entries.next())
+        let second = try XCTUnwrap(entries.next())
+        XCTAssertEqual(first.timeIntervalSince(now), 65.501, accuracy: 0.001)
+        XCTAssertEqual(second.timeIntervalSince(first), 60, accuracy: 0.001)
+        XCTAssertEqual(GaugeCountdown.text(resetsAt: reset, isWeekly: true, now: first, short: true), "23h 59m")
+        var hidden = UsageCountdownSchedule(resetsAt: reset, isWeekly: false, active: false)
+            .entries(from: now, mode: .normal)
+        XCTAssertEqual(hidden.next(), now)
+        XCTAssertNil(hidden.next())
+    }
+
+    @MainActor
+    func testRetainedWindowActivityStopsOnHideAndResumesOnReopen() async throws {
+        let observer = UsageSurfaceObserverView()
+        var events: [Bool] = []
+        observer.onChange = { events.append($0) }
+        let window = NSWindow(contentRect: NSRect(x: 160, y: 160, width: 160, height: 160),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.contentView = nil; window.close() }
+        window.contentView = observer
+        XCTAssertFalse(observer.active)
+        window.orderFrontRegardless()
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertTrue(observer.active)
+        window.orderOut(nil)
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertFalse(observer.active)
+        XCTAssertTrue(observer.window === window, "Hidden content remains attached")
+        window.orderFrontRegardless()
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertTrue(observer.active)
+        observer.isHidden = true
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertFalse(observer.active)
+        observer.isHidden = false
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertTrue(observer.active)
+        window.contentView = nil
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertFalse(observer.active)
+        XCTAssertEqual(events, [true, false, true, false, true, false])
+    }
+
+    @MainActor
+    func testHiddenCountdownStopsTickingAndReopeningUsesCurrentTime() async throws {
+        var ticks: [Date] = []
+        let window = NSWindow(contentRect: NSRect(x: 180, y: 180, width: 160, height: 160),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.contentView = nil; window.close() }
+        window.contentView = NSHostingView(rootView: CountdownActivityProbe(reset: Date().addingTimeInterval(100)) {
+            ticks.append($0)
+        }.modifier(UsageSurfaceActivity()))
+        window.orderFrontRegardless()
+        try await Task.sleep(nanoseconds: 1_300_000_000)
+        XCTAssertGreaterThan(ticks.count, 1)
+        window.orderOut(nil)
+        try await Task.sleep(nanoseconds: 200_000_000)
+        let hiddenCount = ticks.count
+        try await Task.sleep(nanoseconds: 1_300_000_000)
+        XCTAssertEqual(ticks.count, hiddenCount)
+        window.orderFrontRegardless()
+        try await Task.sleep(nanoseconds: 1_300_000_000)
+        XCTAssertGreaterThan(ticks.count, hiddenCount)
+        XCTAssertLessThan(abs(try XCTUnwrap(ticks.last).timeIntervalSinceNow), 1.2)
+    }
+}
+
+private struct CountdownActivityProbe: View {
+    let reset: Date
+    let tick: (Date) -> Void
+    @Environment(\.usageSurfaceActive) private var active
+
+    var body: some View {
+        TimelineView(UsageCountdownSchedule(resetsAt: reset, isWeekly: false, active: active)) { context in
+            Color.white
+                .onAppear { tick(context.date) }
+                .onChange(of: context.date) { tick($0) }
+        }
+    }
 }

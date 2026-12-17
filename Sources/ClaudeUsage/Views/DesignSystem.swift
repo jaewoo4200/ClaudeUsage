@@ -244,10 +244,11 @@ extension ThemeKind {
 // MARK: - Countdown
 
 struct CountdownText: View {
+    @Environment(\.usageSurfaceActive) private var surfaceActive
     let resetsAt: Date?
     let isWeekly: Bool
     var body: some View {
-        TimelineView(UsageCountdownSchedule(resetsAt: resetsAt, isWeekly: isWeekly)) { context in
+        TimelineView(UsageCountdownSchedule(resetsAt: resetsAt, isWeekly: isWeekly, active: surfaceActive)) { context in
             Text(label(now: context.date))
                 .monospacedDigit()
         }

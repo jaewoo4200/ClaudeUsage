@@ -59,6 +59,7 @@ struct GaugeStyle {
 
 /// 한 공급자의 사용량 줄 목록
 struct GaugeMetricList: View {
+    @Environment(\.usageSurfaceActive) private var surfaceActive
     let metrics: [UsageDisplayMetric]
     var breakdown: UsageBreakdown? = nil
     var breakdownMetricID = "seven_day"
@@ -71,9 +72,11 @@ struct GaugeMetricList: View {
     var onWidgetBreakdownToggle: (() -> Void)?
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            VStack(spacing: theme.isLegacy ? (style.isWidget ? 8 : 10) : style.donutRowSpacing) {
-                ForEach(metrics) { metric in
+        VStack(spacing: theme.isLegacy ? (style.isWidget ? 8 : 10) : style.donutRowSpacing) {
+            ForEach(metrics) { metric in
+                TimelineView(UsageCountdownSchedule(resetsAt: metric.resetsAt, isWeekly: metric.isWeekly,
+                                                     shortWeekly: theme == .halo || theme == .aura,
+                                                     active: surfaceActive)) { context in
                     GaugeMetricRow(
                         metric: metric,
                         now: context.date,

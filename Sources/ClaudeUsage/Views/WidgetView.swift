@@ -93,6 +93,7 @@ struct WidgetView: View {
                 )
             }
             .modifier(WidgetWindowDrag())
+            .modifier(UsageSurfaceActivity())
     }
 
     @ViewBuilder
