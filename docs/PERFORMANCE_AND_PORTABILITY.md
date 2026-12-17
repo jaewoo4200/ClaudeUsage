@@ -4,11 +4,11 @@ Investigation date: 2026-11-24. Scope: local macOS 1.8.0 development build. Mobi
 
 Release update (2026-11-30): the implemented optimizations are included in 1.8.0 build 36. Historical measurements below retain their original build/date and are not new whole-system benchmarks. Gemini recovery subsequently passed a real-account check; see [build-36 evidence](GEMINI_APPS.md#mixed-authentication-failure-build-36-2026-11-27).
 
-## Unreleased Resource Patch (2026-12-02)
+## macOS 1.8.2
 
 A report of an intermittent 22.3% app CPU sample while using the dropdown prompted this follow-up. That screenshot alone does not identify the cause or establish sustained load. The earlier 2.314% result was a floating-widget-only fixture, not a measurement of the real dropdown, local log scans or the owned Codex child process.
 
-Changes in the working tree, not yet published:
+Build 39 combines the performance changes first tested in build 37 with the Claude countdown fix from 1.8.1:
 
 - Shared gauge lists now schedule each row independently at its next displayed countdown boundary: seconds for short windows, minutes for weekly windows, or hours when a theme omits weekly minutes. Missing/expired reset dates stop ticking. Previously the main gauge list still ticked every second; the adaptive schedule only covered a secondary countdown. The historical refresh table overstated its coverage.
 - Both surfaces observe native window visibility and occlusion. Hidden/fully covered windows pause countdowns, companion animation, Codex-pet selection polling and the dropdown refresh spinner. Reopening resumes from the current time. Mimo retains its textures and visible animation; it is not replaced by a still image to achieve a low CPU number. Visibility observation is necessary because `orderOut` does not reliably emit an occlusion notification by itself.
@@ -17,7 +17,20 @@ Changes in the working tree, not yet published:
 
 Tests cover retained-window hide/show, hidden SwiftUI countdown suspension/resumption, Mimo animation/texture reuse, cache invalidation, archive deduplication, streaming updates and partial-line completion. Synthetic UI and log benchmarks are opt-in and do not use real accounts.
 
-### Patch Measurements
+### Build 39 verification (2026-12-17)
+
+The macOS arm64 Release suite ran 235 tests: 231 passed, four opt-in tests skipped, no failures. The synthetic UI and log benchmarks below then passed separately. The two checks requiring a live Codex account or a selected local Codex pet stayed off. The Claude weekly and Fable reset tests from 1.8.1 passed.
+
+This run used the Aura theme, weekly-only demo limits and no account fetching. CPU is process CPU time divided by elapsed time (100% = one core). Steady phases lasted about 12 seconds. The dropdown test hosts the app's dropdown content in a retained AppKit window. It checks that Mimo animates while visible, pauses when hidden and resumes with the same artwork. These are not whole-system, peak or live-account numbers.
+
+| Surface | Opening (~3 s) | Auto | Hidden | Reopened |
+| --- | ---: | ---: | ---: | ---: |
+| Floating widget | 7.782% | 0.221% | 0.221% (removed) | Not sampled |
+| Dropdown content | 3.614% | 0.224% | 0.218% (retained) | 0.210% |
+
+The visible widget in Still mode measured 0.217%. In a separate synthetic log test with 20 files and 300 priced records per provider, CPU time for an initial scan vs. a repeat scan with no changes was 120.128 ms vs. 0.933 ms for Codex and 139.702 ms vs. 0.704 ms for Claude Code. Counts and cost estimates matched across both passes. Changing files still require parsing.
+
+### Preview measurements (2026-12-02)
 
 Same local Mac, optimized arm64 Release, Aura, synthetic Claude/Codex **weekly-only** usage, Mimo Auto/Calm, no provider fetching or local scans. Each steady phase is approximately 12 seconds. CPU is process CPU time divided by elapsed wall time (100% equals one core), not total-machine utilization or instantaneous peaks.
 
@@ -45,7 +58,7 @@ A separate fixed synthetic log fixture (20 files and 300 requests per provider, 
 
 Both passes produced identical costs/counts: 300 priced records each and 36,000 Claude tokens. This measures cache reuse, not a before/after cold-parser speedup; app restarts, evictions and changed files require parsing again. File metadata checks and cross-file deduplication still run on a warm scan.
 
-Final arm64 Release regression: 231 tests, 227 passed, four explicit opt-in tests skipped, zero failures. The UI and synthetic log performance tests also passed separately with their opt-in flags. Existing theme/layout renders and Mimo pixel/presentation-layer checks passed. The installed application and public release were not replaced.
+Build 37 preview regression (arm64 Release): 231 tests, 227 passed, four explicit opt-in tests skipped, zero failures. The UI and synthetic log performance tests also passed separately with their opt-in flags. Existing theme/layout renders and Mimo pixel/presentation-layer checks passed. Build 37 was a local preview, not a public release.
 
 Local preview artifact: `build/ClaudeUsage-1.8.0-performance-test.dmg`, version 1.8.0 build 37, universal arm64/x86_64, ad-hoc signed and not notarized. Bundle signature and DMG integrity were verified; no XCTest bundle is included. SHA-256: `06c326e8d1d656840bff9d3cf1a7a850ce0a0ba7091722a4f326ab323a156595`.
 
@@ -56,7 +69,7 @@ Local preview artifact: `build/ClaudeUsage-1.8.0-performance-test.dmg`, version 
 | Claude, Codex, Gemini quotas | Fetch enabled providers concurrently, then wait 60 seconds after the complete refresh finishes. Not a fixed 30-second timer. Manual refresh, launch and connection changes can fetch sooner. |
 | Claude local tokens, Claude/Codex local costs | At most once per five minutes per local day while history is enabled and that provider is visible. New-day data does not reuse yesterday's cache. |
 | Quota history | Five-minute minimum between samples, with early recording for a detected reset. Fourteen-day retention. |
-| Countdown display | Unreleased patch: per-row seconds/minutes/hours according to displayed precision; paused while hidden. Build 36's main gauge list still ticked every second. These ticks do not fetch usage. |
+| Countdown display | 1.8.2: per-row seconds/minutes/hours according to displayed precision; paused while hidden. Build 36's main gauge list still ticked every second. These ticks do not fetch usage. |
 | Gemini rate limiting | HTTP 429 backs off for five minutes. |
 
 Codex quota and account-level daily tokens come from a fresh, short-lived `codex app-server` RPC session each refresh. The ChatGPT/Codex GUI need not remain open. Local cost scanning is a separate task. Hidden services do not fetch; disabling local history stops local token/cost scans, not account-level quota lookup.
@@ -110,7 +123,7 @@ In a fixed synthetic fixture (300 priced requests plus large unused context/cont
 ### Next Optimization Priorities
 
 1. Benchmark a stable fixture before/after each change, separately measuring UI, local scanning and the owned CLI child.
-2. File-level aggregate caching is implemented in the unreleased 2026-12-02 patch above. Append-only incremental parsing remains a possible follow-up; it is not implemented.
+2. File-level aggregate caching is implemented in 1.8.2. Append-only incremental parsing remains a possible follow-up; it is not implemented.
 3. Consider reusing a single owned RPC process with explicit idle teardown, cancellation, restart and account-switch tests. Reduced startup work trades against a resident process. Not implemented yet.
 4. Consider an explicit low-power polling preference. Do not silently make displayed timestamps appear fresher than the underlying data.
 

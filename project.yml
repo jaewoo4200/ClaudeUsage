@@ -9,8 +9,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.9"
-    MARKETING_VERSION: "1.8.1"
-    CURRENT_PROJECT_VERSION: "38"
+    MARKETING_VERSION: "1.8.2"
+    CURRENT_PROJECT_VERSION: "39"
     PRODUCT_BUNDLE_IDENTIFIER: app.claudeusage
     GENERATE_INFOPLIST_FILE: NO
     INFOPLIST_FILE: Sources/ClaudeUsage/Resources/Info.plist
