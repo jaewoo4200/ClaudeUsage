@@ -207,6 +207,8 @@ try {
         "Microsoft.Web.WebView2.Core.dll",
         "Microsoft.Web.WebView2.Wpf.dll",
         "WebView2Loader.dll",
+        "Resources/GeminiConnectionHelp.html",
+        "Resources/GeminiCredits.txt",
         "LICENSE.txt",
         "THIRD-PARTY-NOTICES.txt",
         "README.md",
@@ -218,6 +220,11 @@ try {
         if ($null -eq $zipArchive.GetEntry($entryName)) {
             throw "ZIP is missing required entry: $entryName"
         }
+    }
+    # The framework without WPF has a WindowsBase.dll of a few kilobytes. With that one the app cannot start.
+    $windowsBase = $zipArchive.GetEntry("WindowsBase.dll")
+    if ($null -eq $windowsBase -or $windowsBase.Length -lt 1MB) {
+        throw "ZIP must contain the WindowsBase.dll of WPF."
     }
     foreach ($entry in $zipArchive.Entries) {
         if ($entry.FullName -match '(?i)(\.pfx$|\.p12$|settings\.json$|cookies?\.json$|\.pdb$)') {
@@ -302,7 +309,10 @@ try {
         "Microsoft.Web.WebView2",
         "Microsoft.Windows.SDK.NET.Ref",
         "Microsoft.NETCore.App.Runtime",
-        "Microsoft.WindowsDesktop.App.Runtime")) {
+        "Microsoft.WindowsDesktop.App.Runtime",
+        "Barlow Condensed",
+        "SIL OPEN FONT LICENSE",
+        "CodexBar")) {
         if ($noticeText.IndexOf($component, [StringComparison]::Ordinal) -lt 0) {
             throw "Third-party notices do not identify $component."
         }
