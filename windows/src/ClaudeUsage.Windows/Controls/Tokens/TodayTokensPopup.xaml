@@ -1,0 +1,38 @@
+<Popup x:Class="ClaudeUsage.Windows.Controls.Tokens.TodayTokensPopup"
+       x:ClassModifier="internal"
+       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+       xmlns:tokens="clr-namespace:ClaudeUsage.Windows.Controls.Tokens"
+       AllowsTransparency="True"
+       Placement="Custom"
+       PopupAnimation="None"
+       StaysOpen="False">
+    <!-- Placement ignores a margin on the outermost element, so the shadow space is one level in. -->
+    <Grid x:Name="Chrome" KeyboardNavigation.TabNavigation="Cycle" UseLayoutRounding="True">
+        <Grid Margin="{x:Static tokens:TodayTokensPopup.ShadowMargin}">
+            <!-- The shadow has its own element: an effect on the content would blur its text. -->
+            <Border Background="{DynamicResource WindowBackgroundBrush}" CornerRadius="8">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Effect">
+                            <Setter.Value>
+                                <DropShadowEffect BlurRadius="12" Direction="270" Opacity="0.28" ShadowDepth="3" />
+                            </Setter.Value>
+                        </Setter>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True">
+                                <Setter Property="Effect" Value="{x:Null}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+            </Border>
+            <Border Background="{DynamicResource WindowBackgroundBrush}"
+                    BorderBrush="{DynamicResource DividerBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8">
+                <tokens:TodayTokensView x:Name="Details" Background="Transparent" />
+            </Border>
+        </Grid>
+    </Grid>
+</Popup>

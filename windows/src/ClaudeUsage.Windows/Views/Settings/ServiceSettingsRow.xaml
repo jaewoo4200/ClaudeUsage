@@ -1,0 +1,39 @@
+<UserControl x:Class="ClaudeUsage.Windows.Views.Settings.ServiceSettingsRow"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:ClaudeUsage.Windows.Controls"
+             xmlns:tokens="clr-namespace:ClaudeUsage.Windows.Controls.Tokens"
+             Focusable="False">
+    <UserControl.Resources>
+        <ResourceDictionary Source="SettingsListStyles.xaml" />
+    </UserControl.Resources>
+    <StackPanel>
+        <!-- Every chip has a margin of 4, half the space between two. -->
+        <ItemsControl x:Name="ServiceChips"
+                      Margin="-4,0"
+                      Focusable="False"
+                      ItemsSource="{Binding Services}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <UniformGrid Rows="1" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <ToggleButton IsChecked="{Binding IsOn}" Style="{StaticResource ServiceChip}">
+                        <DockPanel>
+                            <controls:ProviderIcon Width="18" Height="18" Provider="{Binding Brand}" />
+                            <TextBlock Margin="8,0,0,0"
+                                       Style="{StaticResource SettingsControlText}"
+                                       Text="{Binding Title}"
+                                       TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                    </ToggleButton>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Margin="0,8,0,0"
+                   tokens:WholeWordText.Text="{DynamicResource L.services_desc}"
+                   Style="{StaticResource SettingsDescription}" />
+    </StackPanel>
+</UserControl>

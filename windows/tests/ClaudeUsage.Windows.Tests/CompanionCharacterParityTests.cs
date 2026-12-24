@@ -14,7 +14,7 @@ public sealed class CompanionCharacterParityTests
     [Fact]
     public void AllNineCharactersExposeTheirMacDefiningDetails()
     {
-        RunSta(() =>
+        WpfTestHost.Run(() =>
         {
             var cases = new[]
             {
@@ -57,14 +57,14 @@ public sealed class CompanionCharacterParityTests
     [Fact]
     public void KumoDotAndNaviUseTheSourceGeometryForMissingDetails()
     {
-        RunSta(() =>
+        WpfTestHost.Run(() =>
         {
             var kumo = CreateCharacter(CompanionKind.Kumo, PetMood.Refreshed);
             var sun = Assert.IsType<Ellipse>(FindByAutomationId(kumo, "Companion.Kumo.Sun"));
-            var sparkle = Assert.IsType<TextBlock>(FindByAutomationId(kumo, "Companion.Kumo.WeatherSparkle"));
-            Assert.Equal(20, sun.Width);
-            Assert.Equal(20, sun.Height);
-            Assert.Equal("✦", sparkle.Text);
+            Assert.Equal(18, sun.Width);
+            Assert.Equal(18, sun.Height);
+            Assert.IsType<System.Windows.Shapes.Path>(
+                FindByAutomationId(kumo, "Companion.Kumo.WeatherSparkle"));
 
             var dot = CreateCharacter(CompanionKind.Dot, PetMood.Calm);
             var thirdPixel = Assert.IsType<Rectangle>(FindByAutomationId(dot, "Companion.Dot.Pixel.BottomLeft"));
@@ -91,7 +91,7 @@ public sealed class CompanionCharacterParityTests
     [Fact]
     public void StillAndReducedMotionUseTheMacTimeZeroAnglesAndAnchors()
     {
-        RunSta(() =>
+        WpfTestHost.Run(() =>
         {
             var mimo = CreateCharacter(CompanionKind.Mimo, PetMood.Refreshed);
             AssertRotation(FindElement(mimo, "Companion.Mimo.ArmGroup.Left"), 16, 0.23, 0.385);
@@ -125,7 +125,7 @@ public sealed class CompanionCharacterParityTests
     [Fact]
     public void CompositePartsStayInsideTheSameRotatingSourceGroup()
     {
-        RunSta(() =>
+        WpfTestHost.Run(() =>
         {
             var mimo = CreateCharacter(CompanionKind.Mimo, PetMood.Calm);
             AssertVisualDescendant(
@@ -158,7 +158,7 @@ public sealed class CompanionCharacterParityTests
     [Fact]
     public void CharacterGeometryMatchesTheSwiftUiHundredPointCanvas()
     {
-        RunSta(() =>
+        WpfTestHost.Run(() =>
         {
             var mimo = CreateCharacter(CompanionKind.Mimo, PetMood.Focused);
             var viewbox = Assert.Single(Descendants(mimo).OfType<Viewbox>());
@@ -177,8 +177,13 @@ public sealed class CompanionCharacterParityTests
 
             var kumo = CreateCharacter(CompanionKind.Kumo, PetMood.Calm);
             var cloud = FindElement(kumo, "Companion.Kumo.CloudGroup");
-            var shadow = Assert.IsType<DropShadowEffect>(cloud.Effect);
-            Assert.Equal(0.18, shadow.Opacity, 3);
+            var shadows = Descendants(cloud)
+                .OfType<UIElement>()
+                .Select(part => part.Effect)
+                .OfType<DropShadowEffect>()
+                .ToArray();
+            Assert.Equal(4, shadows.Length);
+            Assert.All(shadows, shadow => Assert.Equal(0.18, shadow.Opacity, 3));
 
             var bori = CreateCharacter(CompanionKind.Bori, PetMood.Calm);
             AssertGeometry(FindElement(bori, "Companion.Bori.Tail"), 68, 32, 18, 52);
@@ -258,29 +263,6 @@ public sealed class CompanionCharacterParityTests
             {
                 yield return descendant;
             }
-        }
-    }
-
-    private static void RunSta(Action action)
-    {
-        Exception? failure = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                action();
-            }
-            catch (Exception exception)
-            {
-                failure = exception;
-            }
-        });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-        if (failure is not null)
-        {
-            throw failure;
         }
     }
 

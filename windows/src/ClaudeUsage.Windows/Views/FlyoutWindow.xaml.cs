@@ -4,11 +4,9 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
-using ClaudeUsage.Windows.Resources.Themes;
 using ClaudeUsage.Windows.Services;
-using ClaudeUsage.Windows.ViewModels;
+using ClaudeUsage.Windows.Views.Flyout;
 using Microsoft.Win32;
-using Forms = System.Windows.Forms;
 
 namespace ClaudeUsage.Windows.Views;
 
@@ -19,134 +17,71 @@ internal enum FlyoutCloseAction
     ShutdownApplication,
 }
 
+/// <summary>
+/// The dropdown at the tray icons: companion, providers and a row of buttons. It opens next to the
+/// taskbar and closes with Escape, on a click elsewhere or on the tray icon.
+/// </summary>
 public partial class FlyoutWindow : Window
 {
-    private static readonly DependencyPropertyKey ClaudeUsageTitlePropertyKey =
-        DependencyProperty.RegisterReadOnly(
-            nameof(ClaudeUsageTitle),
-            typeof(string),
-            typeof(FlyoutWindow),
-            new FrameworkPropertyMetadata("Claude usage"));
+    private const uint NoResizeNoReorderNoActivate = 0x0001 | 0x0004 | 0x0010;
 
-    private static readonly DependencyPropertyKey CodexUsageTitlePropertyKey =
-        DependencyProperty.RegisterReadOnly(
-            nameof(CodexUsageTitle),
-            typeof(string),
-            typeof(FlyoutWindow),
-            new FrameworkPropertyMetadata("Codex usage"));
+    /// <summary>Everything around the scrolling part: top margin, line, gap, buttons, bottom margin.</summary>
+    private const double FixedHeight = 20 + 1 + 14 + 16 + 20;
 
-    private static readonly DependencyPropertyKey WidgetActionTextPropertyKey =
-        DependencyProperty.RegisterReadOnly(
-            nameof(WidgetActionText),
-            typeof(string),
-            typeof(FlyoutWindow),
-            new FrameworkPropertyMetadata("Show widget"));
-
-    public static readonly DependencyProperty ClaudeUsageTitleProperty =
-        ClaudeUsageTitlePropertyKey.DependencyProperty;
-
-    public static readonly DependencyProperty CodexUsageTitleProperty =
-        CodexUsageTitlePropertyKey.DependencyProperty;
-
-    public static readonly DependencyProperty WidgetActionTextProperty =
-        WidgetActionTextPropertyKey.DependencyProperty;
-
-    private readonly UsageCoordinator _coordinator;
     private readonly AppSettings _settings;
+    private readonly FlyoutSections _sections;
+    private readonly FlyoutFooter _footer;
+    private readonly ClosingPress _closingPress = new();
+    private readonly double _tallestScroll;
+    private System.Drawing.Point _openedFrom;
     private bool _isExiting;
-    private bool _workAreaPlacementQueued;
+    private bool _isPlacementQueued;
 
-    public FlyoutWindow(
-        UsageViewModel usageViewModel,
-        WidgetViewModel widgetViewModel,
-        UsageCoordinator coordinator,
-        AppSettings settings)
+    public FlyoutWindow(SurfaceContext context)
     {
-        UsageViewModel = usageViewModel ?? throw new ArgumentNullException(nameof(usageViewModel));
-        ArgumentNullException.ThrowIfNull(widgetViewModel);
-        _coordinator = coordinator ?? throw new ArgumentNullException(nameof(coordinator));
-        _settings = settings ?? throw new ArgumentNullException(nameof(settings));
-
+        ArgumentNullException.ThrowIfNull(context);
+        _settings = context.Settings;
         InitializeComponent();
-        DataContext = widgetViewModel;
-        _settings.PropertyChanged += OnSettingsPropertyChanged;
-        ThemeResourceManager.ResourcesChanged += OnResourcesChanged;
+        _tallestScroll = FlyoutScroll.MaxHeight;
+        _sections = new FlyoutSections(context);
+        _footer = new FlyoutFooter(context);
+        SectionsHost.Child = _sections;
+        FooterHost.Child = _footer;
+        _ = new FlyoutFocusGuard(this, OnFocusLeft);
         DpiChanged += OnDpiChanged;
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
-        UpdatePresentationText();
     }
-
-    public event EventHandler? ClaudeLoginRequested;
-
-    public event EventHandler? ClaudeLogoutRequested;
-
-    public event EventHandler? OpenCodexUsageRequested;
-
-    public event EventHandler? SettingsRequested;
-
-    public event EventHandler? ToggleWidgetRequested;
-
-    public event EventHandler? UsageHistoryRequested;
-
-    public event EventHandler? QuitRequested;
-
-    public UsageViewModel UsageViewModel { get; }
-
-    public string ClaudeUsageTitle => (string)GetValue(ClaudeUsageTitleProperty);
-
-    public string CodexUsageTitle => (string)GetValue(CodexUsageTitleProperty);
-
-    public string WidgetActionText => (string)GetValue(WidgetActionTextProperty);
 
     internal bool ForceKeepOpenForDiagnostics { get; set; }
 
-    internal bool PersistSettingsChanges { get; set; } = true;
+    internal FlyoutSections ProviderSections => _sections;
 
+    /// <summary>Opens or closes the flyout. For the tray icon, which reports a finished click.</summary>
     public void ToggleVisibility()
     {
         if (IsVisible)
         {
             Hide();
-            return;
         }
-
-        ShowNearNotificationArea();
+        else if (!_closingPress.IsGoingOn)
+        {
+            ShowNearNotificationArea();
+        }
     }
 
     public void ShowNearNotificationArea()
     {
-        UpdatePresentationText();
+        _openedFrom = TaskbarLocator.Pointer;
+
+        // Placed before it appears, so it is never seen at its old place.
+        _ = new WindowInteropHelper(this).EnsureHandle();
+        Place();
         Show();
         Activate();
-        UpdateLayout();
-        PlaceInsideCurrentWorkArea(anchorToCursor: true);
-    }
 
-    public void ChooseExecutable()
-    {
-        var dialog = new Microsoft.Win32.OpenFileDialog
-        {
-            Title = ThemeResourceManager.GetString(
-                "Flyout.CodexPickerTitle",
-                "Choose Codex executable"),
-            Filter = ThemeResourceManager.GetString(
-                "Flyout.CodexPickerFilter",
-                "Codex executable (codex.exe)|codex.exe|Executable files (*.exe)|*.exe"),
-            CheckFileExists = true,
-            Multiselect = false,
-        };
-        if (dialog.ShowDialog(this) != true)
-        {
-            return;
-        }
-
-        _settings.CodexExecutablePath = dialog.FileName;
-        if (PersistSettingsChanges)
-        {
-            SettingsStore.Save(_settings);
-        }
-        _ = _coordinator.RefreshAsync();
+        FocusWindowItself();
+        Place();
     }
 
     public void CloseForExit()
@@ -154,6 +89,15 @@ public partial class FlyoutWindow : Window
         _isExiting = true;
         Close();
     }
+
+    internal static FlyoutCloseAction ResolveCloseAction(
+        bool isExiting,
+        bool forceKeepOpenForDiagnostics) =>
+        isExiting
+            ? FlyoutCloseAction.Close
+            : forceKeepOpenForDiagnostics
+                ? FlyoutCloseAction.ShutdownApplication
+                : FlyoutCloseAction.Hide;
 
     protected override void OnClosing(CancelEventArgs e)
     {
@@ -170,20 +114,51 @@ public partial class FlyoutWindow : Window
             case FlyoutCloseAction.Close:
                 break;
             default:
-                throw new ArgumentOutOfRangeException();
+                throw new ArgumentOutOfRangeException(nameof(e), "Unknown close action.");
         }
 
         base.OnClosing(e);
     }
 
-    internal static FlyoutCloseAction ResolveCloseAction(
-        bool isExiting,
-        bool forceKeepOpenForDiagnostics) =>
-        isExiting
-            ? FlyoutCloseAction.Close
-            : forceKeepOpenForDiagnostics
-                ? FlyoutCloseAction.ShutdownApplication
-                : FlyoutCloseAction.Hide;
+    protected override void OnClosed(EventArgs e)
+    {
+        DpiChanged -= OnDpiChanged;
+        SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+        _closingPress.Stop();
+        _footer.Dispose();
+        _sections.Dispose();
+        base.OnClosed(e);
+    }
+
+    /// <summary>Whatever has the focus gets a key first. Only what is left arrives here.</summary>
+    protected override void OnKeyDown(System.Windows.Input.KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled)
+        {
+            return;
+        }
+
+        if (e.Key == Key.Escape)
+        {
+            Hide();
+            e.Handled = true;
+            return;
+        }
+
+        e.Handled = Scroll(e.Key);
+    }
+
+    /// <summary>
+    /// WPF gives the focus back to the button that was used last. Every opening starts without one,
+    /// and the window still receives Escape and the scrolling keys.
+    /// </summary>
+    private void FocusWindowItself()
+    {
+        FocusManager.SetFocusedElement(this, null);
+        _ = Keyboard.Focus(this);
+    }
 
     private static void QueueApplicationShutdown()
     {
@@ -198,246 +173,105 @@ public partial class FlyoutWindow : Window
         }
     }
 
-    protected override void OnClosed(EventArgs e)
+    /// <summary>The buttons are outside the scrolling part, so the keys are passed on to it.</summary>
+    private bool Scroll(Key key)
     {
-        _settings.PropertyChanged -= OnSettingsPropertyChanged;
-        ThemeResourceManager.ResourcesChanged -= OnResourcesChanged;
-        DpiChanged -= OnDpiChanged;
-        SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
-        SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
-        base.OnClosed(e);
-    }
-
-    private void OnDeactivated(object sender, EventArgs e)
-    {
-        if (!ForceKeepOpenForDiagnostics && !_settings.KeepFlyoutOpen)
+        if (FlyoutScroll.ScrollableHeight <= 0)
         {
-            Hide();
+            return false;
         }
-    }
 
-    private void OnPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
-    {
-        if (e.Key == Key.Escape)
+        Action? scroll = key switch
         {
-            Hide();
-            e.Handled = true;
-        }
+            Key.Up => FlyoutScroll.LineUp,
+            Key.Down => FlyoutScroll.LineDown,
+            Key.PageUp => FlyoutScroll.PageUp,
+            Key.PageDown => FlyoutScroll.PageDown,
+            Key.Home => FlyoutScroll.ScrollToTop,
+            Key.End => FlyoutScroll.ScrollToBottom,
+            _ => null,
+        };
+        scroll?.Invoke();
+        return scroll is not null;
     }
 
-    private void OnRefreshClick(object sender, RoutedEventArgs e) => _ = _coordinator.RefreshAsync();
-
-    private void OnProviderRetryRequested(object? sender, EventArgs e) =>
-        _ = _coordinator.RefreshAsync();
-
-    private void OnClaudeLoginClick(object sender, RoutedEventArgs e) =>
-        ClaudeLoginRequested?.Invoke(this, EventArgs.Empty);
-
-    private void OnClaudeLogoutClick(object sender, RoutedEventArgs e) =>
-        ClaudeLogoutRequested?.Invoke(this, EventArgs.Empty);
-
-    private void OnOpenCodexUsageClick(object sender, RoutedEventArgs e) =>
-        OpenCodexUsageRequested?.Invoke(this, EventArgs.Empty);
-
-    private void OnSettingsClick(object sender, RoutedEventArgs e) =>
-        SettingsRequested?.Invoke(this, EventArgs.Empty);
-
-    private void OnToggleWidgetClick(object sender, RoutedEventArgs e) =>
-        ToggleWidgetRequested?.Invoke(this, EventArgs.Empty);
-
-    private void OnUsageHistoryClick(object sender, RoutedEventArgs e) =>
-        UsageHistoryRequested?.Invoke(this, EventArgs.Empty);
-
-    private void OnQuitClick(object sender, RoutedEventArgs e) =>
-        RaiseQuitRequested(this, QuitRequested);
-
-    internal static void RaiseQuitRequested(object sender, EventHandler? quitRequested) =>
-        quitRequested?.Invoke(sender, EventArgs.Empty);
-
-    private void OnSettingsPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    private void OnFocusLeft()
     {
-        if (e.PropertyName is nameof(AppSettings.Language) or nameof(AppSettings.FloatingWidgetVisible))
+        if (!IsVisible || ForceKeepOpenForDiagnostics || _settings.KeepFlyoutOpen)
         {
-            UpdatePresentationText();
+            return;
         }
+
+        _closingPress.Begin();
+        Hide();
     }
 
-    private void OnResourcesChanged(object? sender, EventArgs e) => UpdatePresentationText();
+    private void OnDpiChanged(object sender, System.Windows.DpiChangedEventArgs e) => QueuePlacement();
 
-    private void OnDpiChanged(object sender, System.Windows.DpiChangedEventArgs e) =>
-        QueueVisibleWorkAreaPlacement();
-
-    private void OnDisplaySettingsChanged(object? sender, EventArgs e) =>
-        DispatchVisibleWorkAreaPlacement();
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e) => DispatchPlacement();
 
     private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
     {
         if (e.Category is UserPreferenceCategory.Desktop or UserPreferenceCategory.General)
         {
-            DispatchVisibleWorkAreaPlacement();
+            DispatchPlacement();
         }
     }
 
-    private void DispatchVisibleWorkAreaPlacement()
+    /// <summary>Windows reports system changes on a thread of its own.</summary>
+    private void DispatchPlacement()
     {
         if (!Dispatcher.HasShutdownStarted && !Dispatcher.HasShutdownFinished)
         {
-            _ = Dispatcher.BeginInvoke(QueueVisibleWorkAreaPlacement, DispatcherPriority.Background);
+            _ = Dispatcher.BeginInvoke(QueuePlacement, DispatcherPriority.Background);
         }
     }
 
-    private void QueueVisibleWorkAreaPlacement()
+    private void QueuePlacement()
     {
-        if (_workAreaPlacementQueued || !IsVisible)
+        // A window the screenshot tools show by themselves has no place to return to.
+        if (_isPlacementQueued || !IsVisible || SizeToContent != SizeToContent.Manual)
         {
             return;
         }
 
-        _workAreaPlacementQueued = true;
+        _isPlacementQueued = true;
         _ = Dispatcher.BeginInvoke(() =>
         {
-            _workAreaPlacementQueued = false;
+            _isPlacementQueued = false;
             if (IsVisible)
             {
-                PlaceInsideCurrentWorkArea(anchorToCursor: false);
+                Place();
             }
         }, DispatcherPriority.Loaded);
     }
 
-    private void UpdatePresentationText()
+    private void Place()
     {
-        var korean = _settings.Language == AppLanguage.Korean;
-        SetValue(ClaudeUsageTitlePropertyKey, korean ? "Claude 사용량" : "Claude usage");
-        SetValue(CodexUsageTitlePropertyKey, korean ? "Codex 사용량" : "Codex usage");
-        SetValue(
-            WidgetActionTextPropertyKey,
-            _settings.FloatingWidgetVisible
-                ? ThemeResourceManager.GetString("UI.HideWidget", korean ? "위젯 숨기기" : "Hide widget")
-                : ThemeResourceManager.GetString("UI.ShowWidget", korean ? "위젯 켜기" : "Show widget"));
+        var spot = TaskbarLocator.Locate(_openedFrom);
+        SizeToContent = SizeToContent.Manual;
+        Height = FlyoutPlacement.ResolveHeight(spot, _tallestScroll + FixedHeight);
+        FlyoutScroll.MaxHeight = Height - FixedHeight;
+        Panel.VerticalAlignment = spot.Edge == TaskbarEdge.Top ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+        var position = FlyoutPlacement.Place(spot, new System.Windows.Size(Width, Height));
+        _ = SetWindowPos(
+            new WindowInteropHelper(this).Handle,
+            0,
+            position.X,
+            position.Y,
+            0,
+            0,
+            NoResizeNoReorderNoActivate);
     }
-
-    private void PlaceInsideCurrentWorkArea(bool anchorToCursor)
-    {
-        var handle = new WindowInteropHelper(this).Handle;
-        var cursor = Forms.Cursor.Position;
-        var screen = anchorToCursor
-            ? Forms.Screen.FromPoint(cursor)
-            : Forms.Screen.FromHandle(handle);
-        var workArea = screen.WorkingArea;
-        var screenBounds = screen.Bounds;
-        const int margin = 12;
-        const int trayGap = 12;
-
-        var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(this);
-        MaxHeight = Math.Max(240, (workArea.Height - (2 * margin)) / dpi.DpiScaleY);
-        FlyoutScroll.MaxHeight = Math.Max(150, Math.Min(560, MaxHeight - 104));
-        InvalidateMeasure();
-        UpdateLayout();
-
-        if (!GetWindowRect(handle, out var bounds))
-        {
-            return;
-        }
-
-        var width = Math.Max(1, bounds.Right - bounds.Left);
-        var height = Math.Max(1, bounds.Bottom - bounds.Top);
-        var x = bounds.Left;
-        var y = bounds.Top;
-        if (anchorToCursor)
-        {
-            var taskbarEdge = ResolveTaskbarEdge(cursor, screenBounds, workArea);
-            x = cursor.X - width + 24;
-            y = cursor.Y - height - trayGap;
-            switch (taskbarEdge)
-            {
-                case TaskbarEdge.Top:
-                    y = cursor.Y + trayGap;
-                    break;
-                case TaskbarEdge.Left:
-                    x = cursor.X + trayGap;
-                    y = cursor.Y - height + 24;
-                    break;
-                case TaskbarEdge.Right:
-                    x = cursor.X - width - trayGap;
-                    y = cursor.Y - height + 24;
-                    break;
-            }
-        }
-
-        var minimumX = workArea.Left + margin;
-        var minimumY = workArea.Top + margin;
-        var maximumX = Math.Max(minimumX, workArea.Right - width - margin);
-        var maximumY = Math.Max(minimumY, workArea.Bottom - height - margin);
-        x = Math.Clamp(x, minimumX, maximumX);
-        y = Math.Clamp(y, minimumY, maximumY);
-
-        _ = SetWindowPos(handle, IntPtr.Zero, x, y, 0, 0, 0x0001 | 0x0004 | 0x0010);
-    }
-
-    private static TaskbarEdge ResolveTaskbarEdge(
-        System.Drawing.Point cursor,
-        System.Drawing.Rectangle screen,
-        System.Drawing.Rectangle workArea)
-    {
-        if (workArea.Top > screen.Top)
-        {
-            return TaskbarEdge.Top;
-        }
-
-        if (workArea.Bottom < screen.Bottom)
-        {
-            return TaskbarEdge.Bottom;
-        }
-
-        if (workArea.Left > screen.Left)
-        {
-            return TaskbarEdge.Left;
-        }
-
-        if (workArea.Right < screen.Right)
-        {
-            return TaskbarEdge.Right;
-        }
-
-        var distances = new (TaskbarEdge Edge, int Distance)[]
-        {
-            (TaskbarEdge.Top, Math.Abs(cursor.Y - screen.Top)),
-            (TaskbarEdge.Bottom, Math.Abs(screen.Bottom - cursor.Y)),
-            (TaskbarEdge.Left, Math.Abs(cursor.X - screen.Left)),
-            (TaskbarEdge.Right, Math.Abs(screen.Right - cursor.X)),
-        };
-        return distances.MinBy(item => item.Distance).Edge;
-    }
-
-    [LibraryImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetWindowRect(IntPtr window, out NativeRect rectangle);
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetWindowPos(
-        IntPtr window,
-        IntPtr insertAfter,
+        nint window,
+        nint insertAfter,
         int x,
         int y,
         int width,
         int height,
         uint flags);
-
-    private enum TaskbarEdge
-    {
-        Top,
-        Bottom,
-        Left,
-        Right,
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct NativeRect
-    {
-        public int Left;
-        public int Top;
-        public int Right;
-        public int Bottom;
-    }
 }

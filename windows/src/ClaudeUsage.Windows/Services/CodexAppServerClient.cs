@@ -2,14 +2,25 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
-using System.Text.Json;
 
 namespace ClaudeUsage.Windows.Services;
 
+/// <summary>
+/// Asks a Codex executable for the usage of the signed-in account over its line-based JSON
+/// protocol. Every call starts a process and ends it again. Only read requests are sent.
+/// </summary>
 public sealed class CodexAppServerClient
 {
+    private const string InitializeRequest =
+        """{"method":"initialize","id":0,"params":{"clientInfo":{"name":"claude_usage","title":"ClaudeUsage","version":"1.0"},"capabilities":{}}}""";
+
+    private const string InitializedNotice = """{"method":"initialized","params":{}}""";
+    private const string RateLimitsRequest = """{"method":"account/rateLimits/read","id":7}""";
+    private const string TokenUsageRequest = """{"method":"account/usage/read","id":8}""";
+
     private static readonly TimeSpan DefaultTotalTimeout = TimeSpan.FromSeconds(20);
-    private static readonly TimeSpan DefaultOptionalTokenGrace = TimeSpan.FromSeconds(2);
+
+    // Codex never answers a request that starts with a byte order mark.
     private static readonly Encoding Utf8WithoutByteOrderMark = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
     private readonly Action<string>? _diagnosticObserver;
@@ -22,10 +33,16 @@ public sealed class CodexAppServerClient
             diagnosticObserver,
             CreateStartInfo,
             DefaultTotalTimeout,
-            DefaultOptionalTokenGrace)
+            optionalTokenGrace: DefaultTotalTimeout)
     {
     }
 
+    /// <param name="diagnosticObserver">Receives step names only, never content.</param>
+    /// <param name="startInfoFactory">Turns an executable path into a process description.</param>
+    /// <param name="totalTimeout">Limit for one call, counted from the start of the process.</param>
+    /// <param name="optionalTokenGrace">
+    /// How long the token usage may take after the usage limits arrived, within the total limit.
+    /// </param>
     internal CodexAppServerClient(
         Action<string>? diagnosticObserver,
         Func<string, ProcessStartInfo> startInfoFactory,
@@ -33,130 +50,44 @@ public sealed class CodexAppServerClient
         TimeSpan optionalTokenGrace)
     {
         ArgumentNullException.ThrowIfNull(startInfoFactory);
-        if (totalTimeout <= TimeSpan.Zero)
-        {
-            throw new ArgumentOutOfRangeException(nameof(totalTimeout));
-        }
-        if (optionalTokenGrace < TimeSpan.Zero)
-        {
-            throw new ArgumentOutOfRangeException(nameof(optionalTokenGrace));
-        }
-
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(totalTimeout, TimeSpan.Zero);
+        ArgumentOutOfRangeException.ThrowIfLessThan(optionalTokenGrace, TimeSpan.Zero);
         _diagnosticObserver = diagnosticObserver;
         _startInfoFactory = startInfoFactory;
         _totalTimeout = totalTimeout;
         _optionalTokenGrace = optionalTokenGrace;
     }
 
+    /// <exception cref="CodexRpcException">The usage limits could not be read.</exception>
     public async Task<CodexRpcPayload> FetchAsync(string executablePath, CancellationToken cancellationToken)
     {
+        using var process = new Process { StartInfo = _startInfoFactory(executablePath) };
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(_totalTimeout);
-
-        var startInfo = _startInfoFactory(executablePath);
-
-        using var process = new Process { StartInfo = startInfo };
-        try
-        {
-            if (!process.Start())
-            {
-                throw new CodexRpcException(CodexRpcErrorKind.Unavailable, "Codex app-server를 시작하지 못했습니다.");
-            }
-            _diagnosticObserver?.Invoke("process-started");
-        }
-        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
-        {
-            throw new CodexRpcException(
-                CodexRpcErrorKind.Unavailable,
-                "Codex 실행 파일을 시작할 수 없습니다.",
-                exception);
-        }
+        Start(process);
 
         using var readerCancellation = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
-        var initialize = NewCompletionSource<JsonElement>();
-        var rateLimits = NewCompletionSource<JsonElement>();
-        var tokenUsage = NewCompletionSource<JsonElement?>();
-        var outputTask = ReadOutputAsync(
-            process.StandardOutput,
-            initialize,
-            rateLimits,
-            tokenUsage,
-            _diagnosticObserver,
-            readerCancellation.Token);
+        var replies = new CodexRpcReplies();
+        var outputTask = ReadOutputAsync(process.StandardOutput, replies, readerCancellation.Token);
         var errorTask = DrainErrorAsync(process.StandardError, readerCancellation.Token);
-
         try
         {
-            await SendAsync(
-                process.StandardInput,
-                """{"method":"initialize","id":0,"params":{"clientInfo":{"name":"claude_usage","title":"ClaudeUsage","version":"1.0"},"capabilities":{}}}""",
-                timeout.Token);
-            _diagnosticObserver?.Invoke("initialize-sent");
-
-            _ = await initialize.Task.WaitAsync(timeout.Token);
-            _diagnosticObserver?.Invoke("initialize-completed");
-
-            await SendAsync(process.StandardInput, """{"method":"initialized","params":{}}""", timeout.Token);
-            await SendAsync(process.StandardInput, """{"method":"account/rateLimits/read","id":7}""", timeout.Token);
-            await SendAsync(process.StandardInput, """{"method":"account/usage/read","id":8}""", timeout.Token);
-
-            var rateLimitResult = await rateLimits.Task.WaitAsync(timeout.Token);
-            JsonElement? tokenResult = null;
-            var completed = await Task.WhenAny(
-                tokenUsage.Task,
-                Task.Delay(_optionalTokenGrace, timeout.Token));
-            if (completed == tokenUsage.Task)
-            {
-                try
-                {
-                    tokenResult = await tokenUsage.Task;
-                }
-                catch (Exception exception) when (exception is CodexRpcException or JsonException)
-                {
-                    // Token activity is supplementary. Keep a valid rate-limit snapshot.
-                    tokenResult = null;
-                }
-            }
-
-            return new CodexRpcPayload(rateLimitResult, tokenResult);
+            return await ExchangeAsync(process.StandardInput, replies, timeout.Token);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new CodexRpcException(CodexRpcErrorKind.Timeout, "Codex 사용량 조회 시간이 초과되었습니다.");
+            throw new CodexRpcException(CodexRpcErrorKind.Timeout, "Codex app-server timed out");
         }
         catch (IOException exception)
         {
-            throw new CodexRpcException(
-                CodexRpcErrorKind.ProcessExited,
-                "Codex app-server 연결이 종료되었습니다.",
-                exception);
+            throw new CodexRpcException(CodexRpcErrorKind.ProcessExited, "app-server closed", exception);
         }
         finally
         {
             readerCancellation.Cancel();
-            try
-            {
-                process.StandardInput.Close();
-            }
-            catch (IOException)
-            {
-                // The process may have already closed its input pipe.
-            }
-
-            if (!process.HasExited)
-            {
-                try
-                {
-                    process.Kill(entireProcessTree: true);
-                }
-                catch (Exception exception) when (exception is InvalidOperationException or Win32Exception)
-                {
-                    Debug.WriteLine($"Codex process cleanup failed: {exception.GetType().Name}");
-                }
-            }
-
-            await ObserveAsync(outputTask);
-            await ObserveAsync(errorTask);
+            Stop(process);
+            await outputTask;
+            await errorTask;
         }
     }
 
@@ -189,8 +120,44 @@ public sealed class CodexAppServerClient
         return startInfo;
     }
 
-    private static TaskCompletionSource<T> NewCompletionSource<T>() =>
-        new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private void Start(Process process)
+    {
+        try
+        {
+            if (!process.Start())
+            {
+                throw new CodexRpcException(CodexRpcErrorKind.Unavailable, "Codex could not be started");
+            }
+        }
+        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
+        {
+            throw new CodexRpcException(CodexRpcErrorKind.Unavailable, "Codex could not be started", exception);
+        }
+
+        _diagnosticObserver?.Invoke("process-started");
+    }
+
+    private async Task<CodexRpcPayload> ExchangeAsync(
+        StreamWriter input,
+        CodexRpcReplies replies,
+        CancellationToken timeout)
+    {
+        await SendAsync(input, InitializeRequest, timeout);
+        _diagnosticObserver?.Invoke("initialize-sent");
+        await replies.Initialized.WaitAsync(timeout);
+        _diagnosticObserver?.Invoke("initialize-completed");
+
+        await SendAsync(input, InitializedNotice, timeout);
+        await SendAsync(input, RateLimitsRequest, timeout);
+        await SendAsync(input, TokenUsageRequest, timeout);
+        var rateLimits = await replies.RateLimits.WaitAsync(timeout);
+
+        // Token usage is supplementary: running out of time here keeps the limits. The delay ends
+        // as cancelled when the total time is over, and WhenAny does not throw for that.
+        await Task.WhenAny(replies.TokenUsage, Task.Delay(_optionalTokenGrace, timeout));
+        var tokenUsage = replies.TokenUsage.IsCompleted ? await replies.TokenUsage : null;
+        return new CodexRpcPayload(rateLimits, tokenUsage);
+    }
 
     private static async Task SendAsync(
         StreamWriter writer,
@@ -202,27 +169,23 @@ public sealed class CodexAppServerClient
         await writer.FlushAsync(cancellationToken);
     }
 
-    private static async Task ReadOutputAsync(
+    private async Task ReadOutputAsync(
         StreamReader reader,
-        TaskCompletionSource<JsonElement> initialize,
-        TaskCompletionSource<JsonElement> rateLimits,
-        TaskCompletionSource<JsonElement?> tokenUsage,
-        Action<string>? diagnosticObserver,
+        CodexRpcReplies replies,
         CancellationToken cancellationToken)
     {
         try
         {
-            while (!cancellationToken.IsCancellationRequested)
+            while (await reader.ReadLineAsync(cancellationToken) is { } line)
             {
-                var line = await reader.ReadLineAsync(cancellationToken);
-                if (line is null)
+                _diagnosticObserver?.Invoke("stdout-line");
+                if (replies.Accept(line) is { } id)
                 {
-                    break;
+                    _diagnosticObserver?.Invoke($"response:{id}");
                 }
-
-                diagnosticObserver?.Invoke("stdout-line");
-                HandleLine(line, initialize, rateLimits, tokenUsage, diagnosticObserver);
             }
+
+            replies.Fail(new CodexRpcException(CodexRpcErrorKind.ProcessExited, "app-server exited"));
         }
         catch (OperationCanceledException)
         {
@@ -230,17 +193,7 @@ public sealed class CodexAppServerClient
         }
         catch (IOException exception)
         {
-            SetPendingException(initialize, rateLimits, tokenUsage, new CodexRpcException(
-                CodexRpcErrorKind.ProcessExited,
-                "Codex app-server 출력을 읽지 못했습니다.",
-                exception));
-        }
-
-        if (!cancellationToken.IsCancellationRequested)
-        {
-            SetPendingException(initialize, rateLimits, tokenUsage, new CodexRpcException(
-                CodexRpcErrorKind.ProcessExited,
-                "Codex app-server가 응답을 마치기 전에 종료되었습니다."));
+            replies.Fail(new CodexRpcException(CodexRpcErrorKind.ProcessExited, "app-server closed", exception));
         }
     }
 
@@ -263,92 +216,27 @@ public sealed class CodexAppServerClient
         }
     }
 
-    private static void HandleLine(
-        string line,
-        TaskCompletionSource<JsonElement> initialize,
-        TaskCompletionSource<JsonElement> rateLimits,
-        TaskCompletionSource<JsonElement?> tokenUsage,
-        Action<string>? diagnosticObserver)
+    private static void Stop(Process process)
     {
         try
         {
-            using var document = JsonDocument.Parse(line);
-            var root = document.RootElement;
-            if (!root.TryGetProperty("id", out var idElement) || !idElement.TryGetInt32(out var id))
-            {
-                return;
-            }
-            diagnosticObserver?.Invoke($"response:{id}");
-
-            if (root.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object)
-            {
-                var message = error.TryGetProperty("message", out var messageElement)
-                    ? messageElement.GetString() ?? "Codex RPC 오류"
-                    : "Codex RPC 오류";
-                var kind = message.Contains("authentication required", StringComparison.OrdinalIgnoreCase)
-                    ? CodexRpcErrorKind.AuthenticationRequired
-                    : CodexRpcErrorKind.Protocol;
-                var exception = new CodexRpcException(kind, message);
-
-                if (id == 0)
-                {
-                    initialize.TrySetException(exception);
-                }
-                else if (id == 7)
-                {
-                    rateLimits.TrySetException(exception);
-                }
-                else if (id == 8)
-                {
-                    tokenUsage.TrySetResult(null);
-                }
-                return;
-            }
-
-            if (!root.TryGetProperty("result", out var result))
-            {
-                return;
-            }
-
-            if (id == 0)
-            {
-                initialize.TrySetResult(result.Clone());
-            }
-            else if (id == 7 && result.ValueKind == JsonValueKind.Object)
-            {
-                rateLimits.TrySetResult(result.Clone());
-            }
-            else if (id == 8)
-            {
-                tokenUsage.TrySetResult(result.ValueKind == JsonValueKind.Object ? result.Clone() : null);
-            }
+            process.StandardInput.Close();
         }
-        catch (JsonException)
+        catch (IOException)
         {
-            // Ignore unrelated or malformed protocol lines; the total timeout still applies.
+            // The process may have already closed its input pipe.
         }
-    }
 
-    private static void SetPendingException(
-        TaskCompletionSource<JsonElement> initialize,
-        TaskCompletionSource<JsonElement> rateLimits,
-        TaskCompletionSource<JsonElement?> tokenUsage,
-        Exception exception)
-    {
-        initialize.TrySetException(exception);
-        rateLimits.TrySetException(exception);
-        tokenUsage.TrySetException(exception);
-    }
-
-    private static async Task ObserveAsync(Task task)
-    {
         try
         {
-            await task;
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+            }
         }
-        catch (OperationCanceledException)
+        catch (Exception exception) when (exception is InvalidOperationException or Win32Exception or AggregateException)
         {
-            // Normal during cleanup.
+            Debug.WriteLine($"Codex process cleanup failed: {exception.GetType().Name}");
         }
     }
 }

@@ -4,7 +4,6 @@ using WpfBrush = System.Windows.Media.Brush;
 using WpfBrushes = System.Windows.Media.Brushes;
 using WpfPen = System.Windows.Media.Pen;
 using WpfPoint = System.Windows.Point;
-using WpfRect = System.Windows.Rect;
 using WpfSize = System.Windows.Size;
 
 namespace ClaudeUsage.Windows.Controls;
@@ -18,12 +17,16 @@ public enum SettingsGlyph
     Sensitivity,
     Animation,
     History,
+    Pin,
+    Startup,
+    Window,
+    Motion,
 }
 
 /// <summary>
-/// Font-independent settings glyphs matching the SF Symbol roles used by the
-/// macOS settings surface. Drawing the small marks as vectors keeps them stable
-/// across Windows font and language configurations.
+/// The marks in the round icons of the settings cards, drawn as vectors on the 36 x 36 grid of the
+/// circle. They match the SF Symbols of the macOS cards in meaning, size and place, and do not
+/// depend on installed fonts.
 /// </summary>
 public sealed class SettingsGlyphIcon : FrameworkElement
 {
@@ -45,10 +48,72 @@ public sealed class SettingsGlyphIcon : FrameworkElement
         typeof(SettingsGlyphIcon),
         new FrameworkPropertyMetadata(WpfBrushes.Black, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    private const double GridSize = 36;
+    private const double StrokeWidth = 1.3;
+
+    private static readonly IReadOnlyDictionary<SettingsGlyph, Shape> Shapes =
+        new Dictionary<SettingsGlyph, Shape>
+        {
+            [SettingsGlyph.Layout] = Shape.Create(
+                "M10.6,13.2 H16.6 A0.9,0.9 0 0 1 17.5,14.1 V17.2 A0.9,0.9 0 0 1 16.6,18.1 H10.6 "
+                + "A0.9,0.9 0 0 1 9.7,17.2 V14.1 A0.9,0.9 0 0 1 10.6,13.2 Z "
+                + "M12,20.6 H17.3 A0.9,0.9 0 0 1 18.2,21.5 V23.3 A0.9,0.9 0 0 1 17.3,24.2 H12 "
+                + "A0.9,0.9 0 0 1 11.1,23.3 V21.5 A0.9,0.9 0 0 1 12,20.6 Z "
+                + "M21.6,14.4 H26 A0.9,0.9 0 0 1 26.9,15.3 V22.6 A0.9,0.9 0 0 1 26,23.5 H21.6 "
+                + "A0.9,0.9 0 0 1 20.7,22.6 V15.3 A0.9,0.9 0 0 1 21.6,14.4 Z"),
+            [SettingsGlyph.AlwaysOnTop] = Shape.Create(
+                "M12.4,21.2 H12.2 A1.6,1.6 0 0 1 10.6,19.6 V13.4 A1.6,1.6 0 0 1 12.2,11.8 H20.8 "
+                + "A1.6,1.6 0 0 1 22.4,13.4 V13.6 "
+                + "M15.3,15.3 H24 A1.6,1.6 0 0 1 25.6,16.9 V22.8 A1.6,1.6 0 0 1 24,24.4 H15.3 "
+                + "A1.6,1.6 0 0 1 13.7,22.8 V16.9 A1.6,1.6 0 0 1 15.3,15.3 Z"),
+            [SettingsGlyph.Pin] = Shape.Create(
+                "M14.2,11.1 H21.8 C21.8,12.6 20.6,13.1 20.2,13.4 V16.3 C22,17 22.7,18.7 22.7,20.6 H13.3 "
+                + "C13.3,18.7 14,17 15.8,16.3 V13.4 C15.4,13.1 14.2,12.6 14.2,11.1 Z M18,20.9 V25.2"),
+            [SettingsGlyph.Spark] = Shape.Create(
+                stroke: null,
+                "M20.1,10.6 L12.9,18.5 A0.35,0.35 0 0 0 13.2,19.1 H17 L15.1,25.1 "
+                + "A0.35,0.35 0 0 0 15.7,25.5 L22.9,17.7 A0.35,0.35 0 0 0 22.6,17.1 H18.8 L20.7,11 "
+                + "A0.35,0.35 0 0 0 20.1,10.6 Z"),
+            [SettingsGlyph.Character] = Shape.Create(
+                stroke: null,
+                "M11,17.6 A1.65,2.3 0 1 1 14.3,17.6 A1.65,2.3 0 1 1 11,17.6 Z "
+                + "M14.1,13.8 A1.7,2.35 0 1 1 17.5,13.8 A1.7,2.35 0 1 1 14.1,13.8 Z "
+                + "M18.5,13.8 A1.7,2.35 0 1 1 21.9,13.8 A1.7,2.35 0 1 1 18.5,13.8 Z "
+                + "M21.7,17.6 A1.65,2.3 0 1 1 25,17.6 A1.65,2.3 0 1 1 21.7,17.6 Z "
+                + "M18,16.6 C20.2,16.6 20.6,18.8 21.7,19.9 C22.6,20.8 23.1,21.6 23.1,22.7 "
+                + "C23.1,24.2 22.1,25 20.8,25 C19.8,25 19.1,24.5 18,24.5 C16.9,24.5 16.2,25 15.2,25 "
+                + "C13.9,25 12.9,24.2 12.9,22.7 C12.9,21.6 13.4,20.8 14.3,19.9 C15.4,18.8 15.8,16.6 18,16.6 Z"),
+            [SettingsGlyph.Sensitivity] = Shape.Create(
+                "M12.1,18 A5.9,5.9 0 1 1 23.9,18 A5.9,5.9 0 1 1 12.1,18 Z",
+                "M17.6,16.5 H18.4 L19,20.6 A1,1 0 1 1 17,20.6 Z "
+                + "M17.4,14.4 A0.6,0.6 0 1 1 18.6,14.4 A0.6,0.6 0 1 1 17.4,14.4 Z "
+                + "M15.1,15.3 A0.6,0.6 0 1 1 16.3,15.3 A0.6,0.6 0 1 1 15.1,15.3 Z "
+                + "M19.7,15.3 A0.6,0.6 0 1 1 20.9,15.3 A0.6,0.6 0 1 1 19.7,15.3 Z "
+                + "M14.1,17.4 A0.6,0.6 0 1 1 15.3,17.4 A0.6,0.6 0 1 1 14.1,17.4 Z "
+                + "M20.7,17.4 A0.6,0.6 0 1 1 21.9,17.4 A0.6,0.6 0 1 1 20.7,17.4 Z"),
+            [SettingsGlyph.Animation] = Shape.Create(
+                "M14,18.2 L14.5,15.6 L17.6,15.3 L19.6,17.8 L22.4,17.1 "
+                + "M16,20.9 L15.3,22.7 L12.7,25.3 M18.3,20.2 L20.4,21.6 L18.6,24.2",
+                "M17.6,13 A1.55,1.55 0 1 1 20.7,13 A1.55,1.55 0 1 1 17.6,13 Z "
+                + "M16.4,15 L18.8,15.4 L18.6,20.6 L15.6,20.4 Z"),
+            [SettingsGlyph.History] = Shape.Create(
+                "M11.7,12.7 V24.3 H24.7 M13.4,18.8 L16.1,17 L19.1,19.8 L23.8,16.8",
+                "M14.9,17 A1.2,1.2 0 1 1 17.3,17 A1.2,1.2 0 1 1 14.9,17 Z "
+                + "M17.9,19.8 A1.2,1.2 0 1 1 20.3,19.8 A1.2,1.2 0 1 1 17.9,19.8 Z "
+                + "M22.6,16.8 A1.2,1.2 0 1 1 25,16.8 A1.2,1.2 0 1 1 22.6,16.8 Z"),
+            [SettingsGlyph.Startup] = Shape.Create(
+                "M14.6,13.6 A5.9,5.9 0 1 0 21.4,13.6 M18,11.6 V18"),
+            [SettingsGlyph.Window] = Shape.Create(
+                "M12.6,12.4 H23.4 A1.6,1.6 0 0 1 25,14 V22 A1.6,1.6 0 0 1 23.4,23.6 H12.6 "
+                + "A1.6,1.6 0 0 1 11,22 V14 A1.6,1.6 0 0 1 12.6,12.4 Z M11,15.6 H25"),
+            [SettingsGlyph.Motion] = Shape.Create(
+                "M12.1,18 A5.9,5.9 0 1 1 23.9,18 A5.9,5.9 0 1 1 12.1,18 Z M16.3,15.8 V20.2 M19.7,15.8 V20.2"),
+        };
+
     public SettingsGlyphIcon()
     {
-        Width = 36;
-        Height = 36;
+        Width = GridSize;
+        Height = GridSize;
         Focusable = false;
         IsHitTestVisible = false;
         SnapsToDevicePixels = true;
@@ -72,121 +137,45 @@ public sealed class SettingsGlyphIcon : FrameworkElement
         set => SetValue(GlyphBrushProperty, value);
     }
 
-    protected override WpfSize MeasureOverride(WpfSize availableSize) => new(36, 36);
+    protected override WpfSize MeasureOverride(WpfSize availableSize) => new(GridSize, GridSize);
 
     protected override void OnRender(DrawingContext context)
     {
         base.OnRender(context);
-        var scale = Math.Min(ActualWidth, ActualHeight) / 36d;
-        if (scale <= 0)
+        var scale = Math.Min(ActualWidth, ActualHeight) / GridSize;
+        if (scale <= 0 || !Shapes.TryGetValue(Glyph, out var shape))
         {
             return;
         }
 
-        var center = new WpfPoint(ActualWidth / 2, ActualHeight / 2);
-        context.DrawEllipse(CircleBrush, null, center, 18 * scale, 18 * scale);
-        context.PushTransform(new TranslateTransform(center.X - (18 * scale), center.Y - (18 * scale)));
+        const double radius = GridSize / 2;
+        context.PushTransform(new TranslateTransform(
+            (ActualWidth / 2) - (radius * scale), (ActualHeight / 2) - (radius * scale)));
         context.PushTransform(new ScaleTransform(scale, scale));
-
-        var pen = new WpfPen(GlyphBrush, 1.8)
+        context.DrawEllipse(CircleBrush, null, new WpfPoint(radius, radius), radius, radius);
+        if (shape.Stroke is { } stroke)
         {
-            StartLineCap = PenLineCap.Round,
-            EndLineCap = PenLineCap.Round,
-            LineJoin = PenLineJoin.Round,
-        };
+            context.DrawGeometry(null, new WpfPen(GlyphBrush, StrokeWidth)
+            {
+                StartLineCap = PenLineCap.Round,
+                EndLineCap = PenLineCap.Round,
+                LineJoin = PenLineJoin.Round,
+            }, stroke);
+        }
 
-        switch (Glyph)
+        if (shape.Fill is { } fill)
         {
-            case SettingsGlyph.Layout:
-                DrawLayout(context, pen);
-                break;
-            case SettingsGlyph.AlwaysOnTop:
-                DrawAlwaysOnTop(context, pen);
-                break;
-            case SettingsGlyph.Spark:
-                DrawSpark(context);
-                break;
-            case SettingsGlyph.Character:
-                DrawCharacter(context);
-                break;
-            case SettingsGlyph.Sensitivity:
-                DrawSensitivity(context, pen);
-                break;
-            case SettingsGlyph.Animation:
-                DrawAnimation(context, pen);
-                break;
-            case SettingsGlyph.History:
-                DrawHistory(context, pen);
-                break;
+            context.DrawGeometry(GlyphBrush, null, fill);
         }
 
         context.Pop();
         context.Pop();
     }
 
-    private static void DrawLayout(DrawingContext context, WpfPen pen)
+    private sealed record Shape(Geometry? Stroke, Geometry? Fill)
     {
-        context.DrawRoundedRectangle(null, pen, new WpfRect(9.5, 11, 7, 5.5), 1, 1);
-        context.DrawRoundedRectangle(null, pen, new WpfRect(9.5, 20, 7, 5), 1, 1);
-        context.DrawRoundedRectangle(null, pen, new WpfRect(20, 11, 6.5, 14), 1, 1);
-    }
-
-    private static void DrawAlwaysOnTop(DrawingContext context, WpfPen pen)
-    {
-        context.DrawRoundedRectangle(null, pen, new WpfRect(9.5, 10.5, 12.5, 11), 1.5, 1.5);
-        context.DrawRoundedRectangle(null, pen, new WpfRect(14, 14.5, 12.5, 11), 1.5, 1.5);
-    }
-
-    private void DrawSpark(DrawingContext context)
-    {
-        var geometry = Geometry.Parse("M20,7 L11,19 H17 L15,29 L26,15 H20 Z");
-        context.DrawGeometry(GlyphBrush, null, geometry);
-    }
-
-    private void DrawCharacter(DrawingContext context)
-    {
-        context.DrawEllipse(GlyphBrush, null, new WpfPoint(12, 14), 2.2, 3);
-        context.DrawEllipse(GlyphBrush, null, new WpfPoint(17, 11.5), 2.2, 3);
-        context.DrawEllipse(GlyphBrush, null, new WpfPoint(22, 12), 2.2, 3);
-        context.DrawEllipse(GlyphBrush, null, new WpfPoint(25, 16), 2.1, 2.8);
-        context.DrawEllipse(GlyphBrush, null, new WpfPoint(18.5, 21), 6.2, 5.4);
-    }
-
-    private void DrawSensitivity(DrawingContext context, WpfPen pen)
-    {
-        context.DrawEllipse(null, pen, new WpfPoint(18, 18), 8.5, 8.5);
-        context.DrawLine(pen, new WpfPoint(18, 18), new WpfPoint(22.5, 13));
-        context.DrawEllipse(GlyphBrush, null, new WpfPoint(18, 18), 1.6, 1.6);
-        context.DrawLine(pen, new WpfPoint(18, 8), new WpfPoint(18, 10.5));
-        context.DrawLine(pen, new WpfPoint(9.5, 13), new WpfPoint(11.6, 14.2));
-        context.DrawLine(pen, new WpfPoint(26.5, 13), new WpfPoint(24.4, 14.2));
-    }
-
-    private static void DrawAnimation(DrawingContext context, WpfPen pen)
-    {
-        context.DrawEllipse(null, pen, new WpfPoint(20.5, 9.5), 2.2, 2.2);
-        context.DrawLine(pen, new WpfPoint(19, 13), new WpfPoint(16, 19));
-        context.DrawLine(pen, new WpfPoint(16, 19), new WpfPoint(21, 21));
-        context.DrawLine(pen, new WpfPoint(16.5, 16), new WpfPoint(11, 15));
-        context.DrawLine(pen, new WpfPoint(17.5, 14.5), new WpfPoint(23, 16));
-        context.DrawLine(pen, new WpfPoint(21, 21), new WpfPoint(25.5, 26));
-        context.DrawLine(pen, new WpfPoint(16, 19), new WpfPoint(12.5, 25.5));
-    }
-
-    private static void DrawHistory(DrawingContext context, WpfPen pen)
-    {
-        context.DrawLine(pen, new WpfPoint(10, 9), new WpfPoint(10, 26));
-        context.DrawLine(pen, new WpfPoint(10, 26), new WpfPoint(27, 26));
-        var trend = new StreamGeometry();
-        using (var geometry = trend.Open())
-        {
-            geometry.BeginFigure(new WpfPoint(12, 22), false, false);
-            geometry.PolyLineTo(
-                [new WpfPoint(16, 18), new WpfPoint(19.5, 20), new WpfPoint(24.5, 13)],
-                true,
-                false);
-        }
-
-        context.DrawGeometry(null, pen, trend);
+        /// <summary>Parsed geometry is frozen, so every window can share it.</summary>
+        public static Shape Create(string? stroke, string? fill = null) =>
+            new(stroke is null ? null : Geometry.Parse(stroke), fill is null ? null : Geometry.Parse(fill));
     }
 }

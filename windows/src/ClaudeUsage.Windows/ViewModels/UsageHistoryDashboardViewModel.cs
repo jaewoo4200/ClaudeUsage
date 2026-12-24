@@ -1,78 +1,39 @@
 using System.ComponentModel;
-using System.Globalization;
 using System.Runtime.CompilerServices;
-using System.Windows;
-using System.Windows.Media;
+using ClaudeUsage.Core.History;
 using ClaudeUsage.Core.Models;
 using ClaudeUsage.Windows.Resources.Themes;
 using ClaudeUsage.Windows.Services;
-using Brush = System.Windows.Media.Brush;
-using Color = System.Windows.Media.Color;
-using ColorConverter = System.Windows.Media.ColorConverter;
+using SolidColorBrush = System.Windows.Media.SolidColorBrush;
 using WpfApplication = System.Windows.Application;
 
 namespace ClaudeUsage.Windows.ViewModels;
 
-public enum UsageHistoryRange
-{
-    Hour,
-    Day,
-    Week,
-    TwoWeeks,
-}
-
-public enum UsageHistoryProviderScope
-{
-    All,
-    Claude,
-    Codex,
-}
-
-public sealed record UsageHistoryOption<T>(T Value, string Label);
-
-public sealed record UsageHistoryChartPoint(DateTimeOffset Timestamp, double Utilization);
-
-public sealed record UsageHistoryChartSeries(
-    string Id,
-    string Label,
-    UsageProvider Provider,
-    Brush Brush,
-    IReadOnlyList<UsageHistoryChartPoint> Points);
-
+/// <summary>
+/// State of the usage history window. It shows everything that was stored, including samples of a
+/// service that is hidden now; only new samples leave hidden services out.
+/// </summary>
 public sealed class UsageHistoryDashboardViewModel : INotifyPropertyChanged, IDisposable
 {
-    private static readonly string[] Palette =
-    [
-        "#FF0A84FF",
-        "#FF2DBE60",
-        "#FFFF8A26",
-        "#FFC52DD7",
-        "#FFFF3441",
-        "#FF00A7A7",
-        "#FFFFB000",
-        "#FF6B68FF",
-    ];
-
-    private readonly UsageHistoryService _history;
+    private readonly UsageHistoryStore _history;
+    private readonly UsageStore _usage;
     private readonly AppSettings _settings;
     private UsageHistoryRange _range = UsageHistoryRange.Day;
     private UsageHistoryProviderScope _scope = UsageHistoryProviderScope.All;
-    private string _peakText = "—";
-    private string _changeText = "—";
-    private string _sampleCountText = "0";
-    private string _resetCountText = "0";
-    private bool _hasChartData;
+    private UsageHistorySummary _summary = new(null, null, 0, 0);
     private bool _hasSamples;
-    private bool _isChangeNonNegative = true;
-    private bool _hasDetectedResets;
     private bool _disposed;
 
-    public UsageHistoryDashboardViewModel(UsageHistoryService history, AppSettings settings)
+    public UsageHistoryDashboardViewModel(
+        UsageHistoryStore history,
+        UsageStore usage,
+        AppSettings settings)
     {
         _history = history ?? throw new ArgumentNullException(nameof(history));
+        _usage = usage ?? throw new ArgumentNullException(nameof(usage));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
-        _history.Store.Changed += OnHistoryStoreChanged;
-        _settings.PropertyChanged += OnSettingsPropertyChanged;
+        _history.Changed += OnHistoryChanged;
+        _settings.PropertyChanged += OnSettingsChanged;
         ThemeResourceManager.ResourcesChanged += OnResourcesChanged;
         RebuildOptions();
         Refresh();
@@ -91,111 +52,96 @@ public sealed class UsageHistoryDashboardViewModel : INotifyPropertyChanged, IDi
         get => _range;
         set
         {
-            if (!SetField(ref _range, value))
+            if (SetField(ref _range, value))
             {
-                return;
+                Refresh();
             }
-
-            Refresh();
         }
     }
 
+    /// <summary>
+    /// What the user picked. It is kept while only one service is shown and applies again as soon
+    /// as a second one is.
+    /// </summary>
     public UsageHistoryProviderScope Scope
     {
         get => _scope;
         set
         {
-            if (!SetField(ref _scope, value))
+            if (SetField(ref _scope, value))
             {
-                return;
+                NotifyActiveScopeChanged();
+                Refresh();
             }
-
-            Refresh();
         }
     }
 
-    public string PeakText
+    /// <summary>The scope in effect: the only visible service, or the user's choice.</summary>
+    public UsageHistoryProviderScope ActiveScope => _settings.OnlyVisibleProvider switch
     {
-        get => _peakText;
-        private set => SetField(ref _peakText, value);
-    }
+        UsageProvider.Claude => UsageHistoryProviderScope.Claude,
+        UsageProvider.Codex => UsageHistoryProviderScope.Codex,
+        UsageProvider.Gemini => UsageHistoryProviderScope.Gemini,
+        _ => Scope,
+    };
 
-    public string ChangeText
-    {
-        get => _changeText;
-        private set => SetField(ref _changeText, value);
-    }
+    public bool IsScopePickerVisible => _settings.OnlyVisibleProvider is null;
 
-    public string SampleCountText
-    {
-        get => _sampleCountText;
-        private set => SetField(ref _sampleCountText, value);
-    }
+    /// <summary>Whether today's cost card lists Claude Code. The card itself is always shown.</summary>
+    public bool CostIncludesClaude => ActiveScope.Includes(UsageProvider.Claude);
 
-    public string ResetCountText
-    {
-        get => _resetCountText;
-        private set => SetField(ref _resetCountText, value);
-    }
+    /// <summary>Whether today's cost card lists Codex. The card itself is always shown.</summary>
+    public bool CostIncludesCodex => ActiveScope.Includes(UsageProvider.Codex);
 
-    public bool HasChartData
-    {
-        get => _hasChartData;
-        private set => SetField(ref _hasChartData, value);
-    }
+    public string PeakText => _summary.PeakText;
 
+    public string ChangeText => _summary.ChangeText;
+
+    public string SampleCountText => _summary.SampleCountText;
+
+    public string ResetCountText => _summary.ResetCountText;
+
+    /// <summary>A missing change counts as non-negative, which gives it the warning colour.</summary>
+    public bool IsChangeNonNegative => _summary.Change is null or >= 0;
+
+    public bool HasDetectedResets => _summary.ResetCount > 0;
+
+    /// <summary>False when the active scope has nothing to draw, even if samples exist.</summary>
+    public bool HasChartData => Series.Count > 0;
+
+    /// <summary>True while there is anything to clear, in any range.</summary>
     public bool HasSamples
     {
         get => _hasSamples;
         private set => SetField(ref _hasSamples, value);
     }
 
-    public bool IsChangeNonNegative
-    {
-        get => _isChangeNonNegative;
-        private set => SetField(ref _isChangeNonNegative, value);
-    }
-
-    public bool HasDetectedResets
-    {
-        get => _hasDetectedResets;
-        private set => SetField(ref _hasDetectedResets, value);
-    }
-
     public bool IsTrackingDisabled => !_settings.UsageHistoryEnabled;
 
+    /// <summary>Reads the history again, for example when the window comes back to the front.</summary>
     public void Refresh()
     {
-        var cutoff = DateTimeOffset.Now - RangeInterval(Range);
+        var cutoff = _usage.Now - Range.Interval();
         var samples = _history.Samples
-            .Where(sample => sample is not null && sample.Timestamp >= cutoff)
+            .Where(sample => sample.Timestamp >= cutoff)
             .OrderBy(sample => sample.Timestamp)
             .ToArray();
 
-        var pressures = samples
-            .Select(sample => Pressure(sample, Scope))
-            .OfType<double>()
-            .ToArray();
-        var peak = pressures.Length == 0 ? (double?)null : pressures.Max();
-        var delta = pressures.Length > 1 ? pressures[^1] - pressures[0] : (double?)null;
-        var resets = CountResets(samples, Scope);
-
-        PeakText = peak is { } peakValue
-            ? string.Format(T("History.PercentFormat", "{0:0}%"), peakValue)
-            : "—";
-        ChangeText = delta is { } deltaValue
-            ? string.Format(CultureInfo.CurrentCulture, "{0:+0.0;-0.0;0.0}%p", deltaValue)
-            : "—";
-        IsChangeNonNegative = delta is null || delta >= 0;
-        SampleCountText = samples.Length.ToString("N0", CultureInfo.CurrentCulture);
-        ResetCountText = resets.ToString("N0", CultureInfo.CurrentCulture);
-        HasDetectedResets = resets > 0;
-        HasSamples = _history.Store.HasSamples;
-
-        Series = BuildSeries(samples, Scope);
-        HasChartData = Series.Any(series => series.Points.Count > 0);
+        _summary = UsageHistorySummary.For(samples, ActiveScope);
+        Series = UsageHistorySeriesBuilder.Build(
+            samples,
+            ActiveScope,
+            _settings.Language,
+            IsDarkSurface());
+        HasSamples = _history.HasSamples;
+        OnPropertyChanged(nameof(PeakText));
+        OnPropertyChanged(nameof(ChangeText));
+        OnPropertyChanged(nameof(IsChangeNonNegative));
+        OnPropertyChanged(nameof(SampleCountText));
+        OnPropertyChanged(nameof(ResetCountText));
+        OnPropertyChanged(nameof(HasDetectedResets));
         OnPropertyChanged(nameof(Series));
-        OnPropertyChanged(nameof(IsTrackingDisabled));
+        OnPropertyChanged(nameof(HasChartData));
     }
 
     public void Dispose()
@@ -206,197 +152,77 @@ public sealed class UsageHistoryDashboardViewModel : INotifyPropertyChanged, IDi
         }
 
         _disposed = true;
-        _history.Store.Changed -= OnHistoryStoreChanged;
-        _settings.PropertyChanged -= OnSettingsPropertyChanged;
+        _history.Changed -= OnHistoryChanged;
+        _settings.PropertyChanged -= OnSettingsChanged;
         ThemeResourceManager.ResourcesChanged -= OnResourcesChanged;
-        GC.SuppressFinalize(this);
     }
 
     private void RebuildOptions()
     {
         RangeOptions =
         [
-            new(UsageHistoryRange.Hour, T("History.Range.Hour", "1 hour")),
-            new(UsageHistoryRange.Day, T("History.Range.Day", "24 hours")),
-            new(UsageHistoryRange.Week, T("History.Range.Week", "7 days")),
-            new(UsageHistoryRange.TwoWeeks, T("History.Range.TwoWeeks", "14 days")),
+            new(UsageHistoryRange.Hour, T("history_range_hour")),
+            new(UsageHistoryRange.Day, T("history_range_day")),
+            new(UsageHistoryRange.Week, T("history_range_week")),
+            new(UsageHistoryRange.TwoWeeks, T("history_range_two_weeks")),
         ];
         ScopeOptions =
         [
-            new(UsageHistoryProviderScope.All, T("History.Scope.All", "All")),
-            new(UsageHistoryProviderScope.Claude, "Claude"),
-            new(UsageHistoryProviderScope.Codex, "Codex"),
+            new(UsageHistoryProviderScope.All, T("history_scope_all")),
+            new(UsageHistoryProviderScope.Claude, T("history_scope_claude")),
+            new(UsageHistoryProviderScope.Codex, T("history_scope_codex")),
+            new(UsageHistoryProviderScope.Gemini, "Gemini"),
         ];
         OnPropertyChanged(nameof(RangeOptions));
         OnPropertyChanged(nameof(ScopeOptions));
+
+        // A list that receives new items has lost its selection, so it has to read it again.
+        OnPropertyChanged(nameof(Range));
+        OnPropertyChanged(nameof(Scope));
     }
 
-    private IReadOnlyList<UsageHistoryChartSeries> BuildSeries(
-        IReadOnlyList<UsageHistorySample> samples,
-        UsageHistoryProviderScope scope)
+    private string T(string key) => L10n.T(key, _settings.Language);
+
+    private void NotifyActiveScopeChanged()
     {
-        var builders = new Dictionary<string, SeriesBuilder>(StringComparer.Ordinal);
-        foreach (var sample in samples)
+        OnPropertyChanged(nameof(ActiveScope));
+        OnPropertyChanged(nameof(IsScopePickerVisible));
+        OnPropertyChanged(nameof(CostIncludesClaude));
+        OnPropertyChanged(nameof(CostIncludesCodex));
+    }
+
+    private void OnHistoryChanged(object? sender, EventArgs e) => Dispatch(Refresh);
+
+    /// <summary>The line colours differ between light and dark windows.</summary>
+    private void OnResourcesChanged(object? sender, EventArgs e) => Dispatch(Refresh);
+
+    private void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
         {
-            if (Includes(scope, UsageProvider.Claude))
-            {
-                Add(builders, sample.Timestamp, "claude-five-hour", T("History.Series.ClaudeFive", "Claude · 5 hours"), UsageProvider.Claude, sample.ClaudeFiveHour);
-                Add(builders, sample.Timestamp, "claude-weekly", T("History.Series.ClaudeWeekly", "Claude · Weekly"), UsageProvider.Claude, sample.ClaudeWeekly);
-            }
-
-            if (Includes(scope, UsageProvider.Codex))
-            {
-                Add(builders, sample.Timestamp, "codex-five-hour", T("History.Series.CodexFive", "Codex · 5 hours"), UsageProvider.Codex, sample.OpenAIFiveHour);
-                Add(builders, sample.Timestamp, "codex-weekly", T("History.Series.CodexWeekly", "Codex · Weekly"), UsageProvider.Codex, sample.OpenAIWeekly);
-            }
-
-            // Match the SwiftUI chart's palette order: the four provider
-            // windows are inserted first, followed by model-specific series.
-            if (Includes(scope, UsageProvider.Claude))
-            {
-                if (sample.ClaudeModelCounters is { Length: > 0 })
+            case nameof(AppSettings.UsageHistoryEnabled):
+                Dispatch(() => OnPropertyChanged(nameof(IsTrackingDisabled)));
+                break;
+            case nameof(AppSettings.VisibleProviders):
+                Dispatch(() =>
                 {
-                    foreach (var counter in sample.ClaudeModelCounters.Where(IsUsable))
-                    {
-                        Add(builders, sample.Timestamp, $"claude-{counter.Id}", counter.Label, UsageProvider.Claude, counter.Utilization);
-                    }
-                }
-                else
+                    NotifyActiveScopeChanged();
+                    Refresh();
+                });
+                break;
+            case nameof(AppSettings.Language):
+                Dispatch(() =>
                 {
-                    Add(builders, sample.Timestamp, "claude-model", T("History.Series.ClaudeModel", "Claude · Model"), UsageProvider.Claude, sample.ClaudeModelMaximum);
-                }
-            }
-
-            if (Includes(scope, UsageProvider.Codex))
-            {
-                if (sample.OpenAIModelCounters is { Length: > 0 })
-                {
-                    foreach (var counter in sample.OpenAIModelCounters.Where(IsUsable))
-                    {
-                        Add(builders, sample.Timestamp, $"codex-{counter.Id}", counter.Label, UsageProvider.Codex, counter.Utilization);
-                    }
-                }
-                else
-                {
-                    Add(builders, sample.Timestamp, "codex-model", T("History.Series.CodexModel", "Codex · Model"), UsageProvider.Codex, sample.OpenAIModelMaximum);
-                }
-            }
-        }
-
-        var index = 0;
-        return builders.Values
-            .Select(builder => new UsageHistoryChartSeries(
-                builder.Id,
-                builder.Label,
-                builder.Provider,
-                FrozenBrush(Palette[index++ % Palette.Length]),
-                builder.Points.AsReadOnly()))
-            .ToArray();
-    }
-
-    private static void Add(
-        IDictionary<string, SeriesBuilder> builders,
-        DateTimeOffset timestamp,
-        string id,
-        string label,
-        UsageProvider provider,
-        double? value)
-    {
-        if (value is not { } utilization || !double.IsFinite(utilization))
-        {
-            return;
-        }
-
-        if (!builders.TryGetValue(id, out var builder))
-        {
-            builder = new SeriesBuilder(id, label, provider);
-            builders.Add(id, builder);
-        }
-
-        builder.Points.Add(new UsageHistoryChartPoint(timestamp, Math.Clamp(utilization, 0, 100)));
-    }
-
-    private static double? Pressure(UsageHistorySample sample, UsageHistoryProviderScope scope)
-    {
-        var values = new List<double>();
-        var snapshot = sample.Snapshot;
-        if (Includes(scope, UsageProvider.Claude))
-        {
-            Append(values, snapshot.ClaudeFiveHour, snapshot.ClaudeWeekly);
-            if (snapshot.ClaudeModelCounters.Count > 0)
-            {
-                values.AddRange(snapshot.ClaudeModelCounters.Where(IsUsable).Select(counter => counter.Utilization));
-            }
-            else
-            {
-                Append(values, snapshot.ClaudeModelMaximum);
-            }
-        }
-
-        if (Includes(scope, UsageProvider.Codex))
-        {
-            Append(values, snapshot.OpenAIFiveHour, snapshot.OpenAIWeekly);
-            if (snapshot.OpenAIModelCounters.Count > 0)
-            {
-                values.AddRange(snapshot.OpenAIModelCounters.Where(IsUsable).Select(counter => counter.Utilization));
-            }
-            else
-            {
-                Append(values, snapshot.OpenAIModelMaximum);
-            }
-        }
-
-        return values.Count == 0 ? null : values.Max();
-    }
-
-    private static int CountResets(IReadOnlyList<UsageHistorySample> samples, UsageHistoryProviderScope scope)
-    {
-        var resets = 0;
-        for (var index = 1; index < samples.Count; index++)
-        {
-            var previous = Pressure(samples[index - 1], scope);
-            var current = Pressure(samples[index], scope);
-            if (previous is { } previousValue
-                && current is { } currentValue
-                && previousValue - currentValue >= 15)
-            {
-                resets++;
-            }
-        }
-
-        return resets;
-    }
-
-    private void OnHistoryStoreChanged(object? sender, EventArgs e) => DispatchRefresh();
-
-    private void OnSettingsPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(AppSettings.UsageHistoryEnabled))
-        {
-            Dispatch(() => OnPropertyChanged(nameof(IsTrackingDisabled)));
+                    RebuildOptions();
+                    Refresh();
+                });
+                break;
         }
     }
 
-    private void OnResourcesChanged(object? sender, EventArgs e)
-    {
-        void Relocalize()
-        {
-            RebuildOptions();
-            Refresh();
-        }
-
-        Dispatch(Relocalize);
-    }
-
-    private void DispatchRefresh() => Dispatch(Refresh);
-
+    /// <summary>The history store reports changes on the thread that saved them.</summary>
     private void Dispatch(Action action)
     {
-        if (_disposed)
-        {
-            return;
-        }
-
         void RunIfActive()
         {
             if (!_disposed)
@@ -416,47 +242,19 @@ public sealed class UsageHistoryDashboardViewModel : INotifyPropertyChanged, IDi
         }
     }
 
-    private static bool Includes(UsageHistoryProviderScope scope, UsageProvider provider) => scope switch
+    /// <summary>The applied window colour decides, which also covers the system and contrast themes.</summary>
+    private bool IsDarkSurface()
     {
-        UsageHistoryProviderScope.All => true,
-        UsageHistoryProviderScope.Claude => provider == UsageProvider.Claude,
-        UsageHistoryProviderScope.Codex => provider == UsageProvider.Codex,
-        _ => false,
-    };
-
-    private static bool IsUsable(UsageHistoryCounter counter) =>
-        counter is not null
-        && !string.IsNullOrWhiteSpace(counter.Id)
-        && double.IsFinite(counter.Utilization);
-
-    private static void Append(ICollection<double> values, params double?[] candidates)
-    {
-        foreach (var value in candidates)
+        if (WpfApplication.Current is not { } application
+            || !application.Dispatcher.CheckAccess()
+            || application.TryFindResource("WindowBackgroundBrush") is not SolidColorBrush background)
         {
-            if (value is { } utilization && double.IsFinite(utilization))
-            {
-                values.Add(utilization);
-            }
+            return _settings.Appearance == AppearanceMode.Dark;
         }
+
+        var color = background.Color;
+        return (0.2126 * color.ScR) + (0.7152 * color.ScG) + (0.0722 * color.ScB) < 0.2;
     }
-
-    private static TimeSpan RangeInterval(UsageHistoryRange range) => range switch
-    {
-        UsageHistoryRange.Hour => TimeSpan.FromHours(1),
-        UsageHistoryRange.Day => TimeSpan.FromDays(1),
-        UsageHistoryRange.Week => TimeSpan.FromDays(7),
-        UsageHistoryRange.TwoWeeks => TimeSpan.FromDays(14),
-        _ => TimeSpan.FromDays(1),
-    };
-
-    private static Brush FrozenBrush(string color)
-    {
-        var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
-        brush.Freeze();
-        return brush;
-    }
-
-    private static string T(string key, string fallback) => ThemeResourceManager.GetString(key, fallback);
 
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
@@ -471,16 +269,5 @@ public sealed class UsageHistoryDashboardViewModel : INotifyPropertyChanged, IDi
         field = value;
         OnPropertyChanged(propertyName);
         return true;
-    }
-
-    private sealed class SeriesBuilder(string id, string label, UsageProvider provider)
-    {
-        public string Id { get; } = id;
-
-        public string Label { get; } = label;
-
-        public UsageProvider Provider { get; } = provider;
-
-        public List<UsageHistoryChartPoint> Points { get; } = [];
     }
 }

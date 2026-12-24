@@ -1,12 +1,12 @@
 using System.ComponentModel;
-using System.Diagnostics;
-using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Threading;
-using ClaudeUsage.Windows.Resources.Themes;
+using ClaudeUsage.Core.Browser;
+using ClaudeUsage.Core.Gemini;
+using ClaudeUsage.Windows.Controls.Tokens;
 using ClaudeUsage.Windows.Services;
 using Microsoft.Web.WebView2.Core;
 
@@ -17,79 +17,92 @@ public sealed class ClaudeLoginCompletedEventArgs(DateTimeOffset completedAt) : 
     public DateTimeOffset CompletedAt { get; } = completedAt;
 }
 
+/// <summary>
+/// Signs in to claude.ai in a browser that forgets everything when the window closes, and saves
+/// only the session and the organization last used. A session from another browser can be
+/// connected instead through the sheet above the window.
+/// </summary>
 public partial class ClaudeLoginWindow : Window
 {
-    private static readonly Uri LoginUri = new("https://claude.ai/login");
+    private const string ClaudeHost = "claude.ai";
+    private const string FailureMark = "⚠️ ";
+    private static readonly TimeSpan CaptureInterval = TimeSpan.FromMilliseconds(1_500);
 
     private readonly IClaudeCookieStore _cookieStore;
-    private readonly DispatcherTimer _pollTimer;
-    private readonly CancellationTokenSource _lifetimeCancellation = new();
-    private readonly SemaphoreSlim _captureGate = new(1, 1);
-    private readonly string _profilePath;
+    private readonly AppSettings _settings;
+    private readonly ClaudeSessionImport _import;
+    private readonly Func<string, Task<CoreWebView2Environment>> _createEnvironment;
+    private readonly ClaudeLoginCapture _capture;
+    private readonly ClaudeLoginPopups _popups;
+    private readonly DispatcherTimer _captureTimer;
+    private readonly CancellationTokenSource _lifetime = new();
+    private readonly string _profilePath = Path.Combine(
+        ClaudeLoginProfileCleanup.ProfileRoot,
+        $"login-{Guid.NewGuid():N}");
+
     private FileStream? _profileLease;
-
-    private bool _initialized;
-    private bool _captureInProgress;
-    private bool _completed;
+    private CoreWebView2Environment? _environment;
+    private WebViewGuard? _guard;
+    private BrowserConnectionWindow? _sheet;
+    private Func<string> _status;
+    private Task? _initialization;
+    private Task? _cleanup;
+    private bool _isInitialized;
+    private bool _isClosing;
     private bool _allowClose;
-    private bool _captureDisabled;
-    private Task? _initializationTask;
-    private Task? _cleanupTask;
-    private string _statusResourceKey = "ClaudeLogin.Status.Preparing";
-    private string _statusFallback = "Preparing a secure sign-in window…";
-    private object[] _statusArguments = [];
 
-    public ClaudeLoginWindow()
-        : this(new DpapiClaudeCookieStore())
+    /// <param name="cookieStore">Receives the session.</param>
+    /// <param name="settings">Supplies the language, and the theme of the sheet.</param>
+    /// <param name="import">Connects a session from another browser.</param>
+    public ClaudeLoginWindow(IClaudeCookieStore cookieStore, AppSettings settings, ClaudeSessionImport import)
+        : this(cookieStore, settings, import, WebViewEnvironment.CreateAsync)
     {
     }
 
-    public ClaudeLoginWindow(IClaudeCookieStore cookieStore)
+    internal ClaudeLoginWindow(
+        IClaudeCookieStore cookieStore,
+        AppSettings settings,
+        ClaudeSessionImport import,
+        Func<string, Task<CoreWebView2Environment>> createEnvironment)
     {
         _cookieStore = cookieStore ?? throw new ArgumentNullException(nameof(cookieStore));
-        _profilePath = Path.Combine(
-            ClaudeLoginProfileCleanup.ProfileRoot,
-            $"login-{Guid.NewGuid():N}");
-
+        _settings = settings ?? throw new ArgumentNullException(nameof(settings));
+        _import = import ?? throw new ArgumentNullException(nameof(import));
+        _createEnvironment = createEnvironment ?? throw new ArgumentNullException(nameof(createEnvironment));
+        _capture = new ClaudeLoginCapture(cookieStore);
+        _popups = new ClaudeLoginPopups(this, OnPageShown, OnBlocked);
+        _status = () => T("login_email_hint");
         InitializeComponent();
+        WindowCaption.FollowAppTheme(this);
+        ShowTexts();
 
-        _pollTimer = new DispatcherTimer(DispatcherPriority.Background)
-        {
-            Interval = TimeSpan.FromMilliseconds(1_500),
-        };
-        _pollTimer.Tick += PollTimer_Tick;
-        Loaded += ClaudeLoginWindow_Loaded;
-        ThemeResourceManager.ResourcesChanged += OnResourcesChanged;
+        _captureTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = CaptureInterval };
+        _captureTimer.Tick += (_, _) => _ = TryCaptureAsync();
+        PropertyChangedEventManager.AddHandler(_settings, OnLanguageChanged, nameof(AppSettings.Language));
+        Loaded += OnLoaded;
     }
 
+    /// <summary>Raised once, after a session was saved.</summary>
     public event EventHandler<ClaudeLoginCompletedEventArgs>? LoginCompleted;
 
-    public bool LoginSucceeded => _completed;
+    public bool LoginSucceeded => _capture.IsCompleted;
 
-    internal static ProcessStartInfo CreateExternalBrowserStartInfo() => new()
-    {
-        FileName = LoginUri.AbsoluteUri,
-        UseShellExecute = true,
-    };
+    internal BrowserConnectionWindow? Sheet => _sheet;
 
-    public async Task ClearLoginDataAsync(CancellationToken cancellationToken = default)
-    {
-        await _cookieStore.ClearAsync(cancellationToken);
-        if (LoginWebView.CoreWebView2 is { } core)
-        {
-            core.CookieManager.DeleteAllCookies();
-            await core.Profile.ClearBrowsingDataAsync();
-        }
-    }
+    internal ClaudeLoginPopups Popups => _popups;
 
+    /// <summary>Signs out: removes the saved session and what this window's browser stored.</summary>
     public async Task DisconnectAndCloseAsync()
     {
-        _captureDisabled = true;
-        _pollTimer.Stop();
-        await DrainCaptureAsync();
+        StopCapture();
+        await _capture.DrainAsync();
         try
         {
-            await ClearLoginDataAsync(CancellationToken.None);
+            await _cookieStore.ClearAsync(CancellationToken.None);
+            if (LoginWebView.CoreWebView2 is { } core)
+            {
+                await ClearBrowserAsync(core);
+            }
         }
         finally
         {
@@ -100,24 +113,22 @@ public partial class ClaudeLoginWindow : Window
 
     public void CancelLoginAndClose()
     {
-        _captureDisabled = true;
-        _pollTimer.Stop();
+        StopCapture();
         _allowClose = true;
         Close();
     }
 
     public async Task CancelLoginAndCloseAsync()
     {
-        _captureDisabled = true;
-        _pollTimer.Stop();
-        await DrainCaptureAsync();
-        _lifetimeCancellation.Cancel();
-        if (_initializationTask is not null)
+        StopCapture();
+        await _capture.DrainAsync();
+        _lifetime.Cancel();
+        if (_initialization is not null)
         {
-            await _initializationTask;
+            await _initialization;
         }
 
-        await CleanupBrowserAsync();
+        await CleanUpAsync();
         _allowClose = true;
         if (IsVisible)
         {
@@ -127,12 +138,12 @@ public partial class ClaudeLoginWindow : Window
 
     protected override void OnClosing(CancelEventArgs e)
     {
-        _captureDisabled = true;
-        _pollTimer.Stop();
-        if (!_allowClose && _initialized)
+        StopCapture();
+        CloseSheet();
+        if (!_allowClose && _isInitialized)
         {
             e.Cancel = true;
-            if (_cleanupTask is null)
+            if (_cleanup is null)
             {
                 _ = CloseAfterCleanupAsync();
             }
@@ -144,60 +155,50 @@ public partial class ClaudeLoginWindow : Window
     protected override async void OnClosed(EventArgs e)
     {
         base.OnClosed(e);
-        ThemeResourceManager.ResourcesChanged -= OnResourcesChanged;
-        _lifetimeCancellation.Cancel();
-        _pollTimer.Stop();
-        if (_initializationTask is not null)
+        PropertyChangedEventManager.RemoveHandler(
+            _settings, OnLanguageChanged, nameof(AppSettings.Language));
+        _lifetime.Cancel();
+        if (_initialization is not null)
         {
-            await _initializationTask;
+            await _initialization;
         }
-        await CleanupBrowserAsync();
-        _captureGate.Dispose();
-        _lifetimeCancellation.Dispose();
+
+        await CleanUpAsync();
+        _capture.Dispose();
+        _lifetime.Dispose();
     }
 
-    private async void ClaudeLoginWindow_Loaded(object sender, RoutedEventArgs e)
+    private async void OnLoaded(object sender, RoutedEventArgs e)
     {
-        Loaded -= ClaudeLoginWindow_Loaded;
-        _initializationTask = InitializeBrowserAsync();
-        await _initializationTask;
+        Loaded -= OnLoaded;
+        _initialization = InitializeBrowserAsync();
+        await _initialization;
     }
 
     private async Task InitializeBrowserAsync()
     {
+        SetStatus(() => T("loading_status"));
         try
         {
-            await ClaudeLoginProfileCleanup.CleanupStaleProfilesAsync(
-                _lifetimeCancellation.Token);
+            await ClaudeLoginProfileCleanup.CleanupStaleProfilesAsync(_lifetime.Token);
             _profileLease = ClaudeLoginProfileCleanup.AcquireProfileLease(_profilePath);
-
-            var environment = await CoreWebView2Environment.CreateAsync(
-                browserExecutableFolder: null,
-                userDataFolder: _profilePath);
-            _lifetimeCancellation.Token.ThrowIfCancellationRequested();
-            await LoginWebView.EnsureCoreWebView2Async(environment);
-            _lifetimeCancellation.Token.ThrowIfCancellationRequested();
+            _environment = await _createEnvironment(_profilePath);
+            _lifetime.Token.ThrowIfCancellationRequested();
+            await LoginWebView.StartInPrivateAsync(_environment);
+            _lifetime.Token.ThrowIfCancellationRequested();
 
             var core = LoginWebView.CoreWebView2;
-            core.Settings.AreDevToolsEnabled = false;
-            core.Settings.IsPasswordAutosaveEnabled = false;
-            core.Settings.IsGeneralAutofillEnabled = false;
-            core.Settings.AreDefaultContextMenusEnabled = false;
-            core.Settings.AreBrowserAcceleratorKeysEnabled = false;
-            core.Settings.IsStatusBarEnabled = false;
-            core.DownloadStarting += Core_DownloadStarting;
-            core.LaunchingExternalUriScheme += Core_LaunchingExternalUriScheme;
+            _guard = new WebViewGuard(core, ClaudeLoginSecurityPolicy.IsAllowedNavigation, OnBlocked);
             core.NewWindowRequested += Core_NewWindowRequested;
-            core.NavigationStarting += Core_NavigationStarting;
-            core.PermissionRequested += Core_PermissionRequested;
-            LoginWebView.NavigationCompleted += LoginWebView_NavigationCompleted;
+            core.NavigationCompleted += Core_NavigationCompleted;
+            _isInitialized = true;
+            if (_sheet is null)
+            {
+                _capture.Resume();
+            }
 
-            _initialized = true;
-            _pollTimer.Start();
-            SetStatus(
-                "ClaudeLogin.Status.LoadingLogin",
-                "Loading the Claude sign-in page…");
-            core.Navigate(LoginUri.AbsoluteUri);
+            _captureTimer.Start();
+            LoadSignInPage(core);
         }
         catch (OperationCanceledException)
         {
@@ -205,345 +206,244 @@ public partial class ClaudeLoginWindow : Window
         }
         catch (WebView2RuntimeNotFoundException)
         {
-            SetStatus(
-                "ClaudeLogin.Status.RuntimeMissing",
-                "Install Microsoft Edge WebView2 Runtime, then try again.");
+            SetStatus(() => FailureMark + T("login_runtime_missing"));
+        }
+        catch (Exception exception) when (WebViewFailure.IsExpected(exception))
+        {
+            SetStatus(() => FailureMark + T("login_start_failed"));
+        }
+    }
+
+    private void LoadSignInPage(CoreWebView2 core)
+    {
+        SetStatus(() => T("loading_status"));
+        core.Navigate(BrowserSessionScope.LoginUri(BrowserSessionProvider.Claude, accountIndex: 0).AbsoluteUri);
+    }
+
+    private void Core_NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
+    {
+        switch (WebViewEnvironment.OutcomeOf(e))
+        {
+            case WebViewPageOutcome.Shown:
+                OnPageShown(LoginWebView.CoreWebView2?.Source);
+                break;
+            case WebViewPageOutcome.Failed:
+                SetStatus(() => FailureMark + T("login_page_failed"));
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void Core_NewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
+    {
+        if (_environment is null || _isClosing || _capture.IsCompleted || _sheet is not null)
+        {
+            e.Handled = true;
+            return;
+        }
+
+        _popups.Open(_environment, e);
+    }
+
+    /// <summary>Runs after each page of the window or of a popup.</summary>
+    private void OnPageShown(string? address)
+    {
+        if (Uri.TryCreate(address, UriKind.Absolute, out var page) && page.Host.Length > 0)
+        {
+            SetStatus(page.Host == ClaudeHost ? () => T("login_email_hint") : () => page.Host);
+        }
+
+        _ = TryCaptureAsync();
+    }
+
+    private void OnBlocked(WebViewBlock block, string? address) => SetStatus(() =>
+        T(block == WebViewBlock.Download ? "login_download_blocked" : "login_page_blocked"));
+
+    private async Task TryCaptureAsync()
+    {
+        if (_isClosing || !_isInitialized || LoginWebView.CoreWebView2 is not { } core)
+        {
+            return;
+        }
+
+        try
+        {
+            switch (await _capture.TryTakeAsync(core.Source, () => ReadCookiesAsync(core), _lifetime.Token))
+            {
+                case ClaudeLoginCaptureResult.Saved:
+                    await CompleteAsync();
+                    break;
+                case ClaudeLoginCaptureResult.SaveFailed:
+                    SetStatus(() => FailureMark + T("login_keychain_error"));
+                    break;
+                default:
+                    break;
+            }
         }
         catch (Exception exception) when (
-            exception is InvalidOperationException
-                or IOException
-                or UnauthorizedAccessException
-                or COMException)
-        {
-            SetStatus(
-                "ClaudeLogin.Status.StartFailed",
-                "Couldn't start the secure sign-in window. Close it and try again.");
-        }
-    }
-
-    private async void PollTimer_Tick(object? sender, EventArgs e)
-    {
-        await TryCaptureCookiesAsync();
-    }
-
-    private async void LoginWebView_NavigationCompleted(
-        object? sender,
-        CoreWebView2NavigationCompletedEventArgs e)
-    {
-        if (!e.IsSuccess)
-        {
-            SetStatus(
-                "ClaudeLogin.Status.PageFailed",
-                "Couldn't load the page. Select Reload to try again.");
-            return;
-        }
-
-        var host = LoginWebView.Source?.Host;
-        if (string.IsNullOrEmpty(host))
-        {
-            SetStatus(
-                "ClaudeLogin.Status.Waiting",
-                "Waiting for sign-in to finish…");
-        }
-        else
-        {
-            SetStatus(
-                "ClaudeLogin.Status.WaitingAt",
-                "Waiting for sign-in to finish at {0}…",
-                host);
-        }
-        await TryCaptureCookiesAsync();
-    }
-
-    private void Core_NavigationStarting(
-        object? sender,
-        CoreWebView2NavigationStartingEventArgs e)
-    {
-        if (!ClaudeLoginSecurityPolicy.IsAllowedNavigation(e.Uri))
-        {
-            e.Cancel = true;
-            SetStatus(
-                "ClaudeLogin.Status.ExternalBlocked",
-                "Blocked navigation to an unsafe external page.");
-        }
-    }
-
-    private void Core_NewWindowRequested(
-        object? sender,
-        CoreWebView2NewWindowRequestedEventArgs e)
-    {
-        e.Handled = true;
-        if (ClaudeLoginSecurityPolicy.IsAllowedNavigation(e.Uri))
-        {
-            try
-            {
-                LoginWebView.CoreWebView2.Navigate(e.Uri);
-            }
-            catch (Exception exception) when (exception is InvalidOperationException or COMException)
-            {
-                SetStatus(
-                    "ClaudeLogin.Status.PopupFailed",
-                    "Couldn't open the pop-up page. Try again.");
-            }
-        }
-        else
-        {
-            SetStatus(
-                "ClaudeLogin.Status.PopupBlocked",
-                "Blocked an unsafe pop-up navigation.");
-        }
-    }
-
-    private void Core_DownloadStarting(
-        object? sender,
-        CoreWebView2DownloadStartingEventArgs e)
-    {
-        e.Cancel = true;
-        e.Handled = true;
-        SetStatus(
-            "ClaudeLogin.Status.DownloadBlocked",
-            "Downloads are disabled in the secure sign-in window.");
-    }
-
-    private void Core_LaunchingExternalUriScheme(
-        object? sender,
-        CoreWebView2LaunchingExternalUriSchemeEventArgs e)
-    {
-        e.Cancel = true;
-        SetStatus(
-            "ClaudeLogin.Status.ExternalBlocked",
-            "Blocked navigation to an unsafe external page.");
-    }
-
-    private static void Core_PermissionRequested(
-        object? sender,
-        CoreWebView2PermissionRequestedEventArgs e)
-    {
-        e.State = CoreWebView2PermissionState.Deny;
-        e.SavesInProfile = false;
-        e.Handled = true;
-    }
-
-    private async Task TryCaptureCookiesAsync()
-    {
-        if (_captureDisabled
-            || !_initialized
-            || _captureInProgress
-            || _completed
-            || LoginWebView.CoreWebView2 is null)
-        {
-            return;
-        }
-
-        try
-        {
-            await _captureGate.WaitAsync(_lifetimeCancellation.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-
-        var shouldCloseAfterCapture = false;
-        try
-        {
-            if (_captureDisabled
-                || !_initialized
-                || _captureInProgress
-                || _completed
-                || LoginWebView.CoreWebView2 is null)
-            {
-                return;
-            }
-
-            _captureInProgress = true;
-            var cookies = await LoginWebView.CoreWebView2.CookieManager
-                .GetCookiesAsync("https://claude.ai");
-            var cookieHeader = ClaudeLoginSecurityPolicy.BuildSessionCookieHeader(
-                cookies.Select(cookie => new ClaudeLoginCookieCandidate(
-                    cookie.Name,
-                    cookie.Value,
-                    cookie.Domain,
-                    cookie.Path)));
-            if (cookieHeader is null)
-            {
-                return;
-            }
-
-            if (_captureDisabled)
-            {
-                return;
-            }
-
-            await _cookieStore.SaveAsync(cookieHeader, _lifetimeCancellation.Token);
-
-            _completed = true;
-            _pollTimer.Stop();
-            SetStatus(
-                "ClaudeLogin.Status.Completed",
-                "Claude sign-in is complete.");
-            LoginCompleted?.Invoke(
-                this,
-                new ClaudeLoginCompletedEventArgs(DateTimeOffset.Now));
-            shouldCloseAfterCapture = true;
-        }
-        catch (OperationCanceledException)
+            exception is OperationCanceledException or ObjectDisposedException or COMException)
         {
             // The window is closing.
         }
-        catch (Exception exception) when (
-            exception is IOException
-                or UnauthorizedAccessException
-                or CryptographicException
-                or InvalidOperationException
-                or COMException
-                or ArgumentException)
-        {
-            SetStatus(
-                "ClaudeLogin.Status.SaveFailed",
-                "Couldn't save the sign-in data. Try again.");
-        }
-        finally
-        {
-            _captureInProgress = false;
-            _captureGate.Release();
-        }
-
-        if (shouldCloseAfterCapture)
-        {
-            await CloseAfterCleanupAsync();
-        }
     }
 
-    private async void ReloadButton_Click(object sender, RoutedEventArgs e)
+    private static async Task<IReadOnlyList<ClaudeLoginCookieCandidate>> ReadCookiesAsync(CoreWebView2 core)
     {
-        try
-        {
-            if (LoginWebView.CoreWebView2 is null)
-            {
-                return;
-            }
-
-            SetStatus(
-                "ClaudeLogin.Status.Reloading",
-                "Reloading the page…");
-            LoginWebView.Reload();
-            await TryCaptureCookiesAsync();
-        }
-        catch (Exception exception) when (exception is InvalidOperationException or COMException)
-        {
-            SetStatus(
-                "ClaudeLogin.Status.ReloadFailed",
-                "Couldn't reload the page. Close the window and try again.");
-        }
+        var cookies = await core.CookieManager.GetCookiesAsync($"https://{ClaudeHost}");
+        return [.. cookies.Select(cookie =>
+            new ClaudeLoginCookieCandidate(cookie.Name, cookie.Value, cookie.Domain, cookie.Path))];
     }
 
-    private void OpenInDefaultBrowserButton_Click(object sender, RoutedEventArgs e)
+    private async Task CompleteAsync()
     {
-        try
-        {
-            if (Process.Start(CreateExternalBrowserStartInfo()) is null)
-            {
-                throw new InvalidOperationException("The default browser process was not created.");
-            }
-
-            SetStatus(
-                "ClaudeLogin.Status.OpenedInBrowser",
-                "Opened Claude in your default browser. Complete the connection in this window.");
-        }
-        catch (Exception exception) when (
-            exception is Win32Exception or InvalidOperationException or NotSupportedException)
-        {
-            SetStatus(
-                "ClaudeLogin.Status.BrowserOpenFailed",
-                "Couldn't open Claude in your default browser.");
-        }
+        _captureTimer.Stop();
+        LoginCompleted?.Invoke(this, new ClaudeLoginCompletedEventArgs(DateTimeOffset.Now));
+        await CloseAfterCleanupAsync();
     }
 
-    private async void ClearLoginDataButton_Click(object sender, RoutedEventArgs e)
+    private void ReloadButton_Click(object sender, RoutedEventArgs e)
     {
-        var clearSucceeded = false;
-        _captureDisabled = true;
-        _pollTimer.Stop();
-        try
+        if (LoginWebView.CoreWebView2 is not { } core)
         {
-            await DrainCaptureAsync();
-            await ClearLoginDataAsync(_lifetimeCancellation.Token);
-            clearSucceeded = true;
-            SetStatus(
-                "ClaudeLogin.Status.DataCleared",
-                "Sign-in data cleared. Sign in again.");
-            try
-            {
-                LoginWebView.CoreWebView2?.Navigate(LoginUri.AbsoluteUri);
-            }
-            catch (Exception exception) when (exception is InvalidOperationException or COMException)
-            {
-                // The credentials are already cleared. Polling can safely resume
-                // even if the current browser instance could not navigate.
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // The window is closing.
-        }
-        catch (Exception exception) when (
-            exception is IOException
-                or UnauthorizedAccessException
-                or CryptographicException
-                or InvalidOperationException
-                or COMException)
-        {
-            SetStatus(
-                "ClaudeLogin.Status.ClearFailed",
-                "Couldn't completely clear sign-in data. Try again.");
-        }
-        finally
-        {
-            if (clearSucceeded
-                && !_completed
-                && IsVisible
-                && !_lifetimeCancellation.IsCancellationRequested)
-            {
-                _captureDisabled = false;
-                _pollTimer.Start();
-            }
-        }
-    }
-
-    private void SetStatus(string resourceKey, string fallback, params object[] arguments)
-    {
-        _statusResourceKey = resourceKey;
-        _statusFallback = fallback;
-        _statusArguments = arguments;
-        ApplyStatusText();
-    }
-
-    private void OnResourcesChanged(object? sender, EventArgs e)
-    {
-        if (!Dispatcher.CheckAccess())
-        {
-            _ = Dispatcher.BeginInvoke(ApplyStatusText);
             return;
         }
 
-        ApplyStatusText();
+        SetStatus(() => T("loading_status"));
+        try
+        {
+            core.Reload();
+        }
+        catch (Exception exception) when (WebViewFailure.IsExpected(exception))
+        {
+            // The browser process ended, and only a new window starts another one.
+            SetStatus(() => FailureMark + T("login_start_failed"));
+        }
     }
 
-    private void ApplyStatusText()
+    /// <summary>Starts over with an empty browser. The session the app already saved stays.</summary>
+    private async void ResetButton_Click(object sender, RoutedEventArgs e)
     {
-        var format = ThemeResourceManager.GetString(_statusResourceKey, _statusFallback);
-        StatusText.Text = _statusArguments.Length == 0
-            ? format
-            : string.Format(CultureInfo.CurrentCulture, format, _statusArguments);
+        if (LoginWebView.CoreWebView2 is not { } core || _isClosing)
+        {
+            return;
+        }
+
+        _popups.CloseAll();
+        _capture.Pause();
+        try
+        {
+            await _capture.DrainAsync();
+            await ClearBrowserAsync(core);
+            if (!_isClosing)
+            {
+                LoadSignInPage(core);
+                _capture.Resume();
+            }
+        }
+        catch (Exception exception) when (WebViewFailure.IsExpected(exception))
+        {
+            // Taking a session stays paused, because the old one may still be there.
+            SetStatus(() => FailureMark + T("login_clear_failed"));
+        }
+    }
+
+    private void BrowserConnectionButton_Click(object sender, RoutedEventArgs e) => OpenSheet();
+
+    private void OpenSheet()
+    {
+        SetStatus(() => T("login_browser_hint"));
+        if (_sheet is not null || _isClosing || _capture.IsCompleted)
+        {
+            return;
+        }
+
+        _capture.Pause();
+        _popups.CloseAll();
+        var model = new BrowserConnectionModel(
+            BrowserSessionProvider.Claude, _import.Source, _import.Importer, AcceptAsync);
+        var form = new BrowserConnectionForm(
+            model, _settings, new BrowserConnectionFormActions(Cancel: CloseSheet));
+        _sheet = new BrowserConnectionWindow(form, _settings, "login_browser_session")
+        {
+            Owner = this,
+            ShowActivated = IsActive,
+            ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+        };
+        _sheet.Closing += (_, _) => SetInputEnabled(true);
+        _sheet.Closed += OnSheetClosed;
+        SetInputEnabled(false);
+        _sheet.Show();
+    }
+
+    private void CloseSheet() => _sheet?.Close();
+
+    private void OnSheetClosed(object? sender, EventArgs e)
+    {
+        _sheet = null;
+        if (_isInitialized && !_isClosing)
+        {
+            _capture.Resume();
+        }
+    }
+
+    /// <summary>Checks a session from the sheet with one request, then saves it and closes both windows.</summary>
+    private async Task AcceptAsync(
+        string cookieHeader,
+        int accountIndex,
+        GeminiRecoverySource? recoverySource,
+        CancellationToken cancellationToken)
+    {
+        await _import.ValidateAsync(cookieHeader, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!await _capture.SaveAsync(cookieHeader, cancellationToken))
+        {
+            throw new BrowserConnectionException("login_keychain_error");
+        }
+
+        _ = Dispatcher.BeginInvoke(() => _ = CompleteAsync());
+    }
+
+    /// <summary>The sheet blocks only this window, so the rest of the app stays usable.</summary>
+    private void SetInputEnabled(bool isEnabled)
+    {
+        var handle = new WindowInteropHelper(this).Handle;
+        if (handle != nint.Zero)
+        {
+            EnableWindow(handle, isEnabled);
+        }
+    }
+
+    private void SetStatus(Func<string> status)
+    {
+        _status = status;
+        WholeWordText.SetText(StatusText, status());
+    }
+
+    private void OnLanguageChanged(object? sender, PropertyChangedEventArgs e) => ShowTexts();
+
+    private void ShowTexts()
+    {
+        ReloadButton.Content = $"↻ {T("login_reload")}";
+        WholeWordText.SetText(StatusText, _status());
+    }
+
+    private string T(string key) => L10n.T(key, _settings.Language);
+
+    private void StopCapture()
+    {
+        _isClosing = true;
+        _capture.Pause();
+        _captureTimer.Stop();
     }
 
     private async Task CloseAfterCleanupAsync()
     {
-        _captureDisabled = true;
-        _pollTimer.Stop();
-        await DrainCaptureAsync();
-        await CleanupBrowserAsync();
+        StopCapture();
+        CloseSheet();
+        await _capture.DrainAsync();
+        await CleanUpAsync();
         if (!IsVisible)
         {
             return;
@@ -553,44 +453,25 @@ public partial class ClaudeLoginWindow : Window
         Close();
     }
 
-    private async Task DrainCaptureAsync()
+    private Task CleanUpAsync() => _cleanup ??= CleanUpCoreAsync();
+
+    private async Task CleanUpCoreAsync()
     {
-        await _captureGate.WaitAsync(CancellationToken.None);
-        _captureGate.Release();
-    }
-
-    private Task CleanupBrowserAsync() => _cleanupTask ??= CleanupBrowserCoreAsync();
-
-    private async Task CleanupBrowserCoreAsync()
-    {
-        _pollTimer.Stop();
-
+        _captureTimer.Stop();
+        _popups.CloseAll();
         if (LoginWebView.CoreWebView2 is { } core)
         {
-            core.DownloadStarting -= Core_DownloadStarting;
-            core.LaunchingExternalUriScheme -= Core_LaunchingExternalUriScheme;
-            core.NewWindowRequested -= Core_NewWindowRequested;
-            core.NavigationStarting -= Core_NavigationStarting;
-            core.PermissionRequested -= Core_PermissionRequested;
-            LoginWebView.NavigationCompleted -= LoginWebView_NavigationCompleted;
-
+            _guard?.Dispose();
             try
             {
-                core.CookieManager.DeleteAllCookies();
-                await core.Profile.ClearBrowsingDataAsync();
+                core.NewWindowRequested -= Core_NewWindowRequested;
+                core.NavigationCompleted -= Core_NavigationCompleted;
+                core.Stop();
+                await ClearBrowserAsync(core);
             }
-            catch (Exception exception) when (exception is InvalidOperationException or IOException or COMException)
+            catch (Exception exception) when (WebViewFailure.IsExpected(exception))
             {
                 // The temporary profile is also removed below.
-            }
-
-            try
-            {
-                core.Stop();
-            }
-            catch (InvalidOperationException)
-            {
-                // WebView2 may already be shutting down.
             }
         }
 
@@ -598,9 +479,9 @@ public partial class ClaudeLoginWindow : Window
         {
             LoginWebView.Dispose();
         }
-        catch (Exception exception) when (exception is InvalidOperationException or COMException)
+        catch (Exception exception) when (WebViewFailure.IsExpected(exception))
         {
-            // Releasing the profile lease still lets startup cleanup retry.
+            // Releasing the profile lease still lets the next start clean up.
         }
         finally
         {
@@ -610,4 +491,14 @@ public partial class ClaudeLoginWindow : Window
 
         await ClaudeLoginProfileCleanup.DeleteProfileWithRetryAsync(_profilePath);
     }
+
+    private static async Task ClearBrowserAsync(CoreWebView2 core)
+    {
+        core.CookieManager.DeleteAllCookies();
+        await core.Profile.ClearBrowsingDataAsync();
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnableWindow(nint window, [MarshalAs(UnmanagedType.Bool)] bool isEnabled);
 }

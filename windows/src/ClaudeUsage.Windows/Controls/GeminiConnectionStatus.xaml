@@ -1,0 +1,47 @@
+<UserControl x:Class="ClaudeUsage.Windows.Controls.GeminiConnectionStatus"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:ClaudeUsage.Windows.Controls"
+             Focusable="False">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="GeminiStatusStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <!-- 8 above and below, and 8 between the lines that are shown. -->
+    <StackPanel Margin="0,8,0,0">
+        <controls:ConnectionSpinner x:Name="BusySpinner"
+                                    Margin="0,0,0,8"
+                                    Foreground="{DynamicResource TertiaryTextBrush}" />
+        <DockPanel x:Name="HeadlineRow" Margin="0,0,0,8" Background="Transparent">
+            <controls:ConnectionGlyph x:Name="HeadlineGlyph"
+                                      Margin="0,0,6,0"
+                                      DockPanel.Dock="Left"
+                                      Foreground="{DynamicResource TertiaryTextBrush}"
+                                      Size="13" />
+            <TextBlock x:Name="HeadlineText" Style="{StaticResource GeminiStatusText}" />
+        </DockPanel>
+        <TextBlock x:Name="UpdatedText" Margin="0,0,0,8" Style="{StaticResource GeminiStatusText}" />
+        <TextBlock x:Name="DetailText" Margin="0,0,0,8" Style="{StaticResource GeminiStatusText}" />
+        <TextBlock x:Name="ErrorText" Margin="0,0,0,8" Style="{StaticResource GeminiStatusText}" />
+        <Button x:Name="ConnectButton"
+                Margin="0,0,0,8"
+                AutomationProperties.AutomationId="gemini-connect-action"
+                AutomationProperties.Name="{DynamicResource L.gemini_connect}"
+                Click="OnConnect"
+                Style="{StaticResource GeminiPlainButton}">
+            <StackPanel Orientation="Horizontal">
+                <controls:ConnectionGlyph Margin="0,0,5,0"
+                                          Foreground="{DynamicResource TertiaryTextBrush}"
+                                          Kind="Link"
+                                          Size="13" />
+                <TextBlock x:Name="ConnectText"
+                           Style="{StaticResource GeminiStatusText}"
+                           Text="{DynamicResource L.gemini_connect}"
+                           TextWrapping="NoWrap" />
+            </StackPanel>
+        </Button>
+    </StackPanel>
+</UserControl>

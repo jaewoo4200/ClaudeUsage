@@ -28,10 +28,12 @@ public sealed class UsageHistoryTests
     }
 
     [Fact]
-    public void TodayTokensSumAvailableProviders()
+    public void TodayTokensNeedATotalFromBothProviders()
     {
         Assert.Null(new UsageHistorySnapshot().TodayTokens);
-        Assert.Equal(120, new UsageHistorySnapshot(claudeTodayTokens: 120).TodayTokens);
+        Assert.Null(new UsageHistorySnapshot(claudeTodayTokens: 120).TodayTokens);
+        Assert.Null(new UsageHistorySnapshot(openAITodayTokens: 200).TodayTokens);
+        Assert.Equal(0, new UsageHistorySnapshot(claudeTodayTokens: 0, openAITodayTokens: 0).TodayTokens);
         Assert.Equal(
             320,
             new UsageHistorySnapshot(claudeTodayTokens: 120, openAITodayTokens: 200).TodayTokens);
@@ -305,14 +307,15 @@ public sealed class UsageHistoryTests
                 CompanionKind.Muru,
                 CompanionKind.Tori,
                 CompanionKind.Pico,
+                CompanionKind.Codex,
             ],
             Enum.GetValues<CompanionKind>());
         Assert.Equal(
-            ["mimo", "lumi", "kumo", "dot", "navi", "bori", "muru", "tori", "pico"],
+            ["mimo", "lumi", "kumo", "dot", "navi", "bori", "muru", "tori", "pico", "codex"],
             Enum.GetValues<CompanionKind>().Select(kind => kind.Id()));
 
         var encoded = JsonSerializer.Serialize(Enum.GetValues<CompanionKind>());
-        Assert.Equal("[\"mimo\",\"lumi\",\"kumo\",\"dot\",\"navi\",\"bori\",\"muru\",\"tori\",\"pico\"]", encoded);
+        Assert.Equal("[\"mimo\",\"lumi\",\"kumo\",\"dot\",\"navi\",\"bori\",\"muru\",\"tori\",\"pico\",\"codex\"]", encoded);
         Assert.Equal(
             Enum.GetValues<CompanionKind>(),
             JsonSerializer.Deserialize<CompanionKind[]>(encoded));
@@ -327,12 +330,7 @@ public sealed class UsageHistoryTests
         var first = CompanionPoseResolver.Resolve(CompanionKind.Mimo, PetMood.Focused, 100);
         Assert.Equal(first, CompanionPoseResolver.Resolve(CompanionKind.Mimo, PetMood.Focused, 100));
         Assert.NotEqual(first, CompanionPoseResolver.Resolve(CompanionKind.Mimo, PetMood.Focused, 101));
-        var reduced = CompanionPoseResolver.Resolve(
-            CompanionKind.Mimo,
-            PetMood.Refreshed,
-            long.MaxValue,
-            reducedMotion: true);
-        Assert.True(reduced.ShowCelebration);
+        var reduced = CompanionPoseResolver.Resolve(CompanionKind.Mimo, PetMood.Refreshed, 0);
         Assert.Equal(16, reduced.LeftPartAngle);
         Assert.Equal(-132, reduced.RightPartAngle);
         Assert.Equal(-4, reduced.LeftLegAngle);
@@ -357,7 +355,7 @@ public sealed class UsageHistoryTests
 
         foreach (var item in cases)
         {
-            var pose = CompanionPoseResolver.Resolve(item.Kind, item.Mood, long.MaxValue, reducedMotion: true);
+            var pose = CompanionPoseResolver.Resolve(item.Kind, item.Mood, 0);
             Assert.Equal(item.LeftPartAngle, pose.LeftPartAngle);
             Assert.Equal(item.RightPartAngle, pose.RightPartAngle);
             Assert.Equal(item.HeadAngle, pose.HeadAngle);

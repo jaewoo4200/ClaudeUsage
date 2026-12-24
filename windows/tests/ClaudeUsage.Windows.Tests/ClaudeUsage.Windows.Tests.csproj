@@ -23,6 +23,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Without a display device, as in a disconnected remote session, WPF draws no pictures. -->
+    <RuntimeHostConfigurationOption Include="Switch.System.Windows.Media.ShouldRenderEvenWhenNoDisplayDevicesAreAvailable"
+                                    Value="true" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\ClaudeUsage.Windows\ClaudeUsage.Windows.csproj" />
   </ItemGroup>
 

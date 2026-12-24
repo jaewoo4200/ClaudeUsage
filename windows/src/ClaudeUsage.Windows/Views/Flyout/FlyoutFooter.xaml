@@ -1,0 +1,77 @@
+<UserControl x:Class="ClaudeUsage.Windows.Views.Flyout.FlyoutFooter"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:flyout="clr-namespace:ClaudeUsage.Windows.Views.Flyout"
+             xmlns:tokens="clr-namespace:ClaudeUsage.Windows.Controls.Tokens"
+             x:ClassModifier="internal"
+             Focusable="False">
+    <!-- The buttons reach 6 beyond the row and 7 beyond its ends, so that they are easy to hit
+         while their marks keep the macOS distances. -->
+    <Grid Height="16">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <Button x:Name="WidgetButton"
+                Margin="-6,-6,0,-6"
+                HorizontalAlignment="Left"
+                AutomationProperties.AutomationId="flyout-widget-button"
+                Click="OnToggleWidget"
+                Style="{DynamicResource FlyoutFooterButton}">
+            <StackPanel Orientation="Horizontal">
+                <flyout:FlyoutGlyph x:Name="WidgetGlyph" Width="12.5" HorizontalAlignment="Left" />
+                <TextBlock x:Name="WidgetText"
+                           Margin="4,0,0,0"
+                           VerticalAlignment="Center"
+                           FontWeight="SemiBold"
+                           Foreground="{Binding Foreground, ElementName=WidgetButton}"
+                           Style="{DynamicResource FlyoutNoticeText}"
+                           TextWrapping="NoWrap" />
+            </StackPanel>
+        </Button>
+
+        <StackPanel Grid.Column="1" Margin="0,-6,-6.7,-6" Orientation="Horizontal">
+            <tokens:TodayTokensButton x:Name="TokensButton" Style="{DynamicResource FlyoutIconButton}">
+                <flyout:FlyoutGlyph Kind="Tokens" />
+            </tokens:TodayTokensButton>
+            <Button AutomationProperties.AutomationId="flyout-history-button"
+                    AutomationProperties.Name="{DynamicResource L.open_usage_history}"
+                    Click="OnOpenHistory"
+                    Style="{DynamicResource FlyoutIconButton}"
+                    ToolTip="{DynamicResource L.open_usage_history}">
+                <flyout:FlyoutGlyph Kind="History" />
+            </Button>
+            <Button AutomationProperties.AutomationId="flyout-settings-button"
+                    AutomationProperties.Name="{DynamicResource L.settings_title}"
+                    Click="OnOpenSettings"
+                    Style="{DynamicResource FlyoutIconButton}"
+                    ToolTip="{DynamicResource L.settings_title}">
+                <flyout:FlyoutGlyph Kind="Settings" />
+            </Button>
+            <Button x:Name="RefreshButton"
+                    AutomationProperties.AutomationId="flyout-refresh-button"
+                    AutomationProperties.Name="{DynamicResource L.retry}"
+                    Click="OnRefresh"
+                    Style="{DynamicResource FlyoutIconButton}"
+                    ToolTip="{DynamicResource L.retry}">
+                <flyout:RefreshMark x:Name="RefreshMark" />
+            </Button>
+            <Button x:Name="SignOutButton"
+                    AutomationProperties.AutomationId="flyout-sign-out-button"
+                    AutomationProperties.Name="{DynamicResource L.claude_logout}"
+                    Click="OnSignOut"
+                    Style="{DynamicResource FlyoutIconButton}"
+                    ToolTip="{DynamicResource L.claude_logout}">
+                <flyout:FlyoutGlyph Kind="SignOut" />
+            </Button>
+            <Button AutomationProperties.AutomationId="flyout-quit-button"
+                    AutomationProperties.Name="{DynamicResource L.quit}"
+                    Click="OnQuit"
+                    Style="{DynamicResource FlyoutIconButton}"
+                    ToolTip="{DynamicResource L.quit}">
+                <flyout:FlyoutGlyph Kind="Quit" />
+            </Button>
+        </StackPanel>
+    </Grid>
+</UserControl>

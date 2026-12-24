@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Security;
 using System.Windows;
+using ClaudeUsage.Windows.Design;
 using ClaudeUsage.Windows.Services;
 using Microsoft.Win32;
 
@@ -107,9 +108,10 @@ public static class ThemeResourceManager
             }
         }
 
-        var appearance = ResolveAppearance(settings.Appearance);
-        dictionaries.Add(Load($"Resources/Themes/Base.{appearance}.xaml"));
-        dictionaries.Add(Load($"Resources/Themes/{settings.Theme}.xaml"));
+        var isDark = IsDark(settings.Appearance);
+        dictionaries.Add(Load($"Resources/Themes/Base.{(isDark ? "Dark" : "Light")}.xaml"));
+        dictionaries.Add(CreateThemeBrushes(settings.Theme, isDark));
+        dictionaries.Add(CreateSharedStrings(settings.Language));
         dictionaries.Add(Load(settings.Language == AppLanguage.Korean
             ? "Resources/Strings.ko.xaml"
             : "Resources/Strings.en.xaml"));
@@ -118,7 +120,9 @@ public static class ThemeResourceManager
         // preserving every normal-mode theme template and geometry exactly.
         if (highContrast)
         {
-            dictionaries.Add(Load(HighContrastDictionaryPath));
+            var overlay = Load(HighContrastDictionaryPath);
+            overlay[DesignTokens.ResourceKey] = DesignTokens.ResolveHighContrast(settings.Theme, isDark);
+            dictionaries.Add(overlay);
         }
     }
 
@@ -151,6 +155,32 @@ public static class ThemeResourceManager
             : dictionary.Source?.OriginalString;
     }
 
+    /// <summary>The colours and corner radii of a theme. The marker path lets the next theme replace them.</summary>
+    private static ResourceDictionary CreateThemeBrushes(ThemeKind theme, bool isDark)
+    {
+        var dictionary = new ResourceDictionary { [ResourcePathMarker] = $"{ThemeDictionaryMarker}{theme}" };
+        ThemeBrushes.AddTo(dictionary, DesignTokens.Resolve(theme, isDark));
+        return dictionary;
+    }
+
+    /// <summary>
+    /// Publishes the shared string table as <c>L.*</c> resources. The marker path makes
+    /// the next <see cref="ApplyResources"/> replace it like the XAML string dictionaries.
+    /// </summary>
+    private static ResourceDictionary CreateSharedStrings(AppLanguage language)
+    {
+        var dictionary = new ResourceDictionary
+        {
+            [ResourcePathMarker] = $"{StringDictionaryMarker}shared.{language}",
+        };
+        foreach (var key in L10n.Keys)
+        {
+            dictionary[L10n.ResourcePrefix + key] = L10n.T(key, language);
+        }
+
+        return dictionary;
+    }
+
     private static ResourceDictionary Load(string relativePath)
     {
         var uri = new Uri(
@@ -168,11 +198,12 @@ public static class ThemeResourceManager
             nameof(SystemParameters.HighContrast),
             StringComparison.Ordinal);
 
-    private static string ResolveAppearance(AppearanceMode appearance) => appearance switch
+    /// <summary>Whether the app is dark now, following Windows unless the user chose one.</summary>
+    public static bool IsDark(AppearanceMode appearance) => appearance switch
     {
-        AppearanceMode.Light => "Light",
-        AppearanceMode.Dark => "Dark",
-        _ => SystemUsesDarkAppearance() ? "Dark" : "Light",
+        AppearanceMode.Light => false,
+        AppearanceMode.Dark => true,
+        _ => SystemUsesDarkAppearance(),
     };
 
     private static bool SystemUsesDarkAppearance()

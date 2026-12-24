@@ -1,16 +1,38 @@
-using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using ClaudeUsage.Core.Cost;
+using ClaudeUsage.Core.Models;
 
 namespace ClaudeUsage.Core.History;
 
-public sealed record ClaudeLocalTokenUsage(long TodayTokens, DateTimeOffset UpdatedAt);
+public sealed record ClaudeLocalTokenUsage(
+    long TodayTokens,
+    DateTimeOffset UpdatedAt,
+    TokenCostEstimate? EstimatedCost = null)
+{
+    /// <summary>The count belongs to one local day and is unknown on any other.</summary>
+    public long? TokensOn(DateTimeOffset now, TimeZoneInfo? timeZone = null) =>
+        TodayTokens >= 0 && LocalDay.Of(UpdatedAt, timeZone) == LocalDay.Of(now, timeZone)
+            ? TodayTokens
+            : null;
+}
+
+/// <summary>The largest reading of one message, with the cost of that reading.</summary>
+public readonly record struct ClaudeLogMessage(long Tokens, double? Cost);
+
+/// <param name="Messages">Today's messages by identity. Nothing else from the log is kept.</param>
+/// <param name="IsComplete">False when part of the file could not be read.</param>
+public sealed record ClaudeLogFile(IReadOnlyDictionary<string, ClaudeLogMessage> Messages, bool IsComplete);
 
 /// <summary>
-/// Aggregates numeric usage fields from Claude Code JSONL files without retaining log content.
+/// Adds up today's Claude Code tokens and their API cost from its JSONL logs. A message that is
+/// still streaming is logged several times with growing counts, so only its largest reading counts.
 /// </summary>
 public static class ClaudeLocalTokenAggregator
 {
+    private const int FileOverheadBytes = 128;
+    private const int MessageOverheadBytes = 128;
+
     private static readonly string[] TokenFields =
     [
         "input_tokens",
@@ -19,24 +41,32 @@ public static class ClaudeLocalTokenAggregator
         "cache_read_input_tokens",
     ];
 
+    /// <param name="rootDirectory">The Claude Code projects folder.</param>
+    /// <param name="now">The time of the scan. Later records do not count yet.</param>
+    /// <param name="calendarTimeZone">Decides when today started.</param>
+    /// <param name="cancellationToken">Stops the scan without a partial result.</param>
+    /// <param name="cache">Pass the same cache every time to skip files that did not change.</param>
+    /// <returns>Null when the folder does not exist.</returns>
     public static Task<ClaudeLocalTokenUsage?> ScanAsync(
         string rootDirectory,
         DateTimeOffset? now = null,
         TimeZoneInfo? calendarTimeZone = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        LocalUsageFileCache<ClaudeLogFile>? cache = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(rootDirectory);
-        var capturedNow = now ?? DateTimeOffset.Now;
-        var timeZone = calendarTimeZone ?? TimeZoneInfo.Local;
+        var window = LocalUsageScanWindow.ForToday(
+            now ?? DateTimeOffset.Now,
+            calendarTimeZone ?? TimeZoneInfo.Local);
         return Task.Run(
-            () => ScanCoreAsync(rootDirectory, capturedNow, timeZone, cancellationToken),
+            () => Scan(rootDirectory, window, cache ?? new(), cancellationToken),
             cancellationToken);
     }
 
-    private static async Task<ClaudeLocalTokenUsage?> ScanCoreAsync(
+    private static ClaudeLocalTokenUsage? Scan(
         string rootDirectory,
-        DateTimeOffset now,
-        TimeZoneInfo calendarTimeZone,
+        LocalUsageScanWindow window,
+        LocalUsageFileCache<ClaudeLogFile> cache,
         CancellationToken cancellationToken)
     {
         if (!Directory.Exists(rootDirectory))
@@ -44,182 +74,119 @@ public static class ClaudeLocalTokenAggregator
             return null;
         }
 
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, calendarTimeZone).DateTime);
-        var seenMessages = new HashSet<string>(StringComparer.Ordinal);
-        long total = 0;
-
-        var enumerationOptions = new EnumerationOptions
+        var listing = LocalUsageLogFiles.ModifiedSince(rootDirectory, window.Start, cancellationToken);
+        var isComplete = listing.IsComplete;
+        var messages = new Dictionary<string, ClaudeLogMessage>(StringComparer.Ordinal);
+        foreach (var path in listing.Paths)
         {
-            RecurseSubdirectories = true,
-            IgnoreInaccessible = true,
-            ReturnSpecialDirectories = false,
-            MatchCasing = MatchCasing.CaseInsensitive,
-            AttributesToSkip = FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint,
-        };
-
-        IEnumerable<string> files;
-        try
-        {
-            files = Directory.EnumerateFiles(rootDirectory, "*.jsonl", enumerationOptions);
+            cancellationToken.ThrowIfCancellationRequested();
+            var file = cache.Read(
+                path,
+                window.Start,
+                window.Now,
+                () => Parse(path, window, cancellationToken));
+            isComplete &= file.IsComplete;
+            foreach (var (identity, message) in file.Messages)
+            {
+                KeepLargest(messages, identity, message);
+            }
         }
-        catch (Exception exception) when (IsFileSystemException(exception))
+
+        return Summarize(messages.Values, window.Now, isComplete);
+    }
+
+    private static ClaudeLocalTokenUsage Summarize(
+        IEnumerable<ClaudeLogMessage> messages,
+        DateTimeOffset now,
+        bool isComplete)
+    {
+        var tokens = 0L;
+        var estimate = new TokenCostEstimate(now, IncompleteScan: !isComplete);
+        foreach (var message in messages)
+        {
+            tokens = SaturatingAdd(tokens, message.Tokens);
+            estimate = estimate.Include(message.Cost);
+        }
+
+        return new ClaudeLocalTokenUsage(tokens, now, estimate);
+    }
+
+    private static LocalUsageParsedFile<ClaudeLogFile> Parse(
+        string path,
+        LocalUsageScanWindow window,
+        CancellationToken cancellationToken)
+    {
+        var messages = new Dictionary<string, ClaudeLogMessage>(StringComparer.Ordinal);
+        DateTimeOffset? validUntil = null;
+        var isComplete = LocalUsageLogReader.ForEachRecord(
+            path,
+            isRelevant: null,
+            record =>
+            {
+                if (ReadMessage(record) is not { } entry || entry.At < window.Start)
+                {
+                    return;
+                }
+
+                if (entry.At > window.Now)
+                {
+                    validUntil = validUntil is { } earlier && earlier <= entry.At ? earlier : entry.At;
+                    return;
+                }
+
+                KeepLargest(messages, entry.Identity, entry.Message);
+            },
+            cancellationToken);
+
+        return new LocalUsageParsedFile<ClaudeLogFile>(
+            new ClaudeLogFile(messages, isComplete),
+            FileOverheadBytes
+                + messages.Keys.Sum(identity => (long)MessageOverheadBytes + Encoding.UTF8.GetByteCount(identity)),
+            isComplete,
+            validUntil);
+    }
+
+    private static (string Identity, DateTimeOffset At, ClaudeLogMessage Message)? ReadMessage(JsonElement record)
+    {
+        if (!record.TryGetProperty("message", out var message)
+            || message.ValueKind != JsonValueKind.Object
+            || !message.TryGetProperty("usage", out var usage)
+            || usage.ValueKind != JsonValueKind.Object
+            || LocalUsageLogReader.ReadString(record, "timestamp") is not { } timestamp
+            || LocalUsageLogReader.ReadTimestamp(timestamp) is not { } at)
         {
             return null;
         }
 
-        try
-        {
-            foreach (var file in files)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!WasModifiedOn(file, today, calendarTimeZone))
-                {
-                    continue;
-                }
-
-                try
-                {
-                    using var stream = new FileStream(
-                        file,
-                        FileMode.Open,
-                        FileAccess.Read,
-                        FileShare.ReadWrite | FileShare.Delete,
-                        bufferSize: 64 * 1024,
-                        FileOptions.Asynchronous | FileOptions.SequentialScan);
-                    using var reader = new StreamReader(
-                        stream,
-                        Encoding.UTF8,
-                        detectEncodingFromByteOrderMarks: true,
-                        bufferSize: 64 * 1024,
-                        leaveOpen: false);
-
-                    while (await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line)
-                    {
-                        if (line.Length == 0)
-                        {
-                            continue;
-                        }
-
-                        if (TryReadEntry(line, now, today, calendarTimeZone, seenMessages, out var tokens))
-                        {
-                            total = SaturatingAdd(total, tokens);
-                        }
-                    }
-                }
-                catch (Exception exception) when (IsFileSystemException(exception))
-                {
-                    // A live Claude session can rotate or briefly lock a file. Other files remain usable.
-                }
-            }
-        }
-        catch (Exception exception) when (IsFileSystemException(exception))
-        {
-            // Enumeration can still fail after it starts if a directory disappears. Keep the safe partial sum.
-        }
-
-        return new ClaudeLocalTokenUsage(total, now);
+        // Repeated readings of a message can carry new timestamps, so the time only identifies
+        // records that have no message id.
+        var requestId = LocalUsageLogReader.ReadString(record, "requestId");
+        var messageId = LocalUsageLogReader.ReadString(message, "id");
+        var identity = $"{requestId}|{(string.IsNullOrEmpty(messageId) ? timestamp : messageId)}";
+        var cost = TokenCostPricing.Cost(
+            LocalUsageLogReader.ReadString(message, "model"),
+            PricedTokenCounts.FromClaude(usage),
+            at);
+        return (identity, at, new ClaudeLogMessage(CountTokens(usage), cost));
     }
 
-    private static bool WasModifiedOn(string file, DateOnly day, TimeZoneInfo timeZone)
+    /// <summary>Unreadable fields are left out, so one of them does not hide the others.</summary>
+    private static long CountTokens(JsonElement usage) => TokenFields
+        .Select(field => usage.TryGetProperty(field, out var value) ? LocalUsageLogReader.ReadCount(value) ?? 0 : 0)
+        .Aggregate(0L, SaturatingAdd);
+
+    /// <summary>A later reading with the same count replaces the earlier one, price included.</summary>
+    private static void KeepLargest(
+        Dictionary<string, ClaudeLogMessage> messages,
+        string identity,
+        ClaudeLogMessage message)
     {
-        try
+        if (!messages.TryGetValue(identity, out var stored) || message.Tokens >= stored.Tokens)
         {
-            var modified = new DateTimeOffset(File.GetLastWriteTimeUtc(file), TimeSpan.Zero);
-            return DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(modified, timeZone).DateTime) == day;
+            messages[identity] = message;
         }
-        catch (Exception exception) when (IsFileSystemException(exception))
-        {
-            return false;
-        }
-    }
-
-    private static bool TryReadEntry(
-        string line,
-        DateTimeOffset now,
-        DateOnly today,
-        TimeZoneInfo timeZone,
-        ISet<string> seenMessages,
-        out long tokens)
-    {
-        tokens = 0;
-        try
-        {
-            using var document = JsonDocument.Parse(line);
-            var root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object
-                || !root.TryGetProperty("timestamp", out var timestampElement)
-                || timestampElement.ValueKind != JsonValueKind.String
-                || !TryParseTimestamp(timestampElement.GetString(), out var timestamp)
-                || timestamp > now
-                || DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(timestamp, timeZone).DateTime) != today
-                || !root.TryGetProperty("message", out var message)
-                || message.ValueKind != JsonValueKind.Object
-                || !message.TryGetProperty("usage", out var usage)
-                || usage.ValueKind != JsonValueKind.Object)
-            {
-                return false;
-            }
-
-            var timestampText = timestampElement.GetString()!;
-            var requestId = ReadString(root, "requestId");
-            var messageId = ReadString(message, "id");
-            var identity = $"{requestId ?? string.Empty}|{messageId ?? string.Empty}|{timestampText}";
-            if (!seenMessages.Add(identity))
-            {
-                return false;
-            }
-
-            foreach (var field in TokenFields)
-            {
-                if (usage.TryGetProperty(field, out var value) && TryReadNonNegativeInt64(value, out var amount))
-                {
-                    tokens = SaturatingAdd(tokens, amount);
-                }
-            }
-
-            return true;
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-    }
-
-    private static string? ReadString(JsonElement parent, string propertyName) =>
-        parent.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
-
-    private static bool TryParseTimestamp(string? value, out DateTimeOffset timestamp) =>
-        DateTimeOffset.TryParse(
-            value,
-            CultureInfo.InvariantCulture,
-            DateTimeStyles.AllowWhiteSpaces | DateTimeStyles.AssumeUniversal,
-            out timestamp);
-
-    private static bool TryReadNonNegativeInt64(JsonElement value, out long number)
-    {
-        var parsed = value.ValueKind switch
-        {
-            JsonValueKind.Number => value.TryGetInt64(out var numeric) ? numeric : -1,
-            JsonValueKind.String => long.TryParse(
-                value.GetString(),
-                NumberStyles.Integer,
-                CultureInfo.InvariantCulture,
-                out var text) ? text : -1,
-            _ => -1,
-        };
-
-        number = parsed;
-        return parsed >= 0;
     }
 
     private static long SaturatingAdd(long left, long right) =>
-        right > 0 && left > long.MaxValue - right ? long.MaxValue : left + right;
-
-    private static bool IsFileSystemException(Exception exception) => exception is
-        IOException or
-        UnauthorizedAccessException or
-        NotSupportedException or
-        System.Security.SecurityException;
+        left > long.MaxValue - right ? long.MaxValue : left + right;
 }

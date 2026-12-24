@@ -6,6 +6,8 @@ namespace ClaudeUsage.Core.Parsing;
 
 public static class CodexUsageMapper
 {
+    private const string CodexLimitId = "codex";
+
     public static OpenAIUsageData Parse(string rateLimitsJson, string? tokenUsageJson = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(rateLimitsJson);
@@ -61,15 +63,15 @@ public static class CodexUsageMapper
 
         foreach (var entry in indexed.OrderBy(entry => entry.Key, StringComparer.Ordinal))
         {
-            if (IsSelectedStandard(entry.Key, entry.Value, standardSelection))
+            if (string.Equals(entry.Key, standardSelection.Key, StringComparison.Ordinal)
+                || string.Equals(entry.Key, standard.LimitId, StringComparison.Ordinal))
             {
                 continue;
             }
 
-            var identity = $"{entry.Key} {entry.Value.LimitId} {entry.Value.LimitName}";
-            if (IsCodeReview(identity))
+            if (IsCodeReview($"{entry.Key} {entry.Value.LimitName}"))
             {
-                codeReview ??= MapRateLimit(entry.Value);
+                codeReview = MapRateLimit(entry.Value);
                 continue;
             }
 
@@ -94,8 +96,8 @@ public static class CodexUsageMapper
                     new OpenAITokenDailyBucket(bucket.StartDate, bucket.Tokens)));
 
         return new OpenAIUsageData(
-            standard?.PlanType,
-            standard is null ? null : MapRateLimit(standard),
+            standard.PlanType,
+            MapRateLimit(standard),
             codeReview,
             additional,
             activity,
@@ -245,60 +247,41 @@ public static class CodexUsageMapper
             credits.AsReadOnly());
     }
 
+    /// <summary>
+    /// The indexed Codex entry wins over the older <c>rateLimits</c> summary, which can be stale.
+    /// </summary>
     private static (string? Key, CodexRateLimit? Limit) SelectStandardLimit(
         CodexRateLimit? direct,
         IReadOnlyDictionary<string, CodexRateLimit> indexed)
     {
+        if (indexed.TryGetValue(CodexLimitId, out var keyed))
+        {
+            return (CodexLimitId, keyed);
+        }
+
+        var ordered = indexed.OrderBy(entry => entry.Key, StringComparer.Ordinal).ToArray();
+        foreach (var entry in ordered)
+        {
+            if (string.Equals(entry.Value.LimitId, CodexLimitId, StringComparison.Ordinal))
+            {
+                return (entry.Key, entry.Value);
+            }
+        }
+
         if (direct is not null)
         {
             return (null, direct);
         }
 
-        if (indexed.TryGetValue("codex", out var keyedCodex))
+        foreach (var entry in ordered)
         {
-            return ("codex", keyedCodex);
+            if (entry.Value.LimitName is null)
+            {
+                return (entry.Key, entry.Value);
+            }
         }
 
-        var identifiedCodex = indexed
-            .Where(entry => string.Equals(entry.Value.LimitId, "codex", StringComparison.OrdinalIgnoreCase))
-            .OrderBy(entry => entry.Key, StringComparer.Ordinal)
-            .FirstOrDefault();
-        if (identifiedCodex.Value is not null)
-        {
-            return (identifiedCodex.Key, identifiedCodex.Value);
-        }
-
-        var unnamed = indexed
-            .Where(entry => string.IsNullOrWhiteSpace(entry.Value.LimitName))
-            .OrderBy(entry => entry.Key, StringComparer.Ordinal)
-            .FirstOrDefault();
-        return unnamed.Value is null ? (null, null) : (unnamed.Key, unnamed.Value);
-    }
-
-    private static bool IsSelectedStandard(
-        string key,
-        CodexRateLimit candidate,
-        (string? Key, CodexRateLimit? Limit) selection)
-    {
-        if (selection.Limit is null)
-        {
-            return false;
-        }
-
-        if (selection.Key is not null)
-        {
-            return string.Equals(key, selection.Key, StringComparison.Ordinal);
-        }
-
-        if (string.Equals(key, "codex", StringComparison.Ordinal)
-            && string.IsNullOrWhiteSpace(candidate.LimitName))
-        {
-            return true;
-        }
-
-        return selection.Limit.LimitId is not null
-            && (string.Equals(key, selection.Limit.LimitId, StringComparison.Ordinal)
-                || string.Equals(candidate.LimitId, selection.Limit.LimitId, StringComparison.Ordinal));
+        return (null, null);
     }
 
     private static bool IsCodeReview(string identity)

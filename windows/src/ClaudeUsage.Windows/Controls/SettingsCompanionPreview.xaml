@@ -6,8 +6,7 @@
              Focusable="False"
              IsHitTestVisible="False">
     <Grid Width="{Binding FrameSize, ElementName=Root}"
-          Height="{Binding FrameSize, ElementName=Root}"
-          ClipToBounds="True">
+          Height="{Binding FrameSize, ElementName=Root}">
         <controls:CompanionControl Width="{Binding AvatarSize, ElementName=Root}"
                                    Height="{Binding AvatarSize, ElementName=Root}"
                                    HorizontalAlignment="Center"

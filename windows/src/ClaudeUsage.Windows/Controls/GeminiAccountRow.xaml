@@ -1,0 +1,70 @@
+<UserControl x:Class="ClaudeUsage.Windows.Controls.GeminiAccountRow"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:ClaudeUsage.Windows.Controls"
+             xmlns:gauges="clr-namespace:ClaudeUsage.Windows.Controls.Gauges"
+             xmlns:metrics="clr-namespace:ClaudeUsage.Windows.Controls.Metrics"
+             AutomationProperties.AutomationId="gemini-account-row"
+             Focusable="False">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="GeminiStatusStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <Border Padding="12"
+            Background="{DynamicResource WidgetSecondarySurfaceBrush}"
+            CornerRadius="12">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="36" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Image Width="36"
+                   Height="36"
+                   RenderOptions.BitmapScalingMode="HighQuality"
+                   Source="/ClaudeUsage.Windows;component/Resources/GeminiIcon.png" />
+            <StackPanel Grid.Column="1" Margin="12,0,4,0" VerticalAlignment="Center">
+                <TextBlock FontSize="13"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource PrimaryTextBrush}"
+                           Style="{StaticResource GeminiStatusText}"
+                           Text="Gemini" />
+                <metrics:PlanBadge x:Name="PlanBadge"
+                                   Margin="0,2,0,0"
+                                   HorizontalAlignment="Left"
+                                   IsCompact="True" />
+                <TextBlock x:Name="SubscriptionText"
+                           Margin="0,2,0,0"
+                           Foreground="{DynamicResource TertiaryTextBrush}"
+                           Style="{StaticResource GeminiStatusText}"
+                           Text="{DynamicResource L.gemini_web_subscription}" />
+            </StackPanel>
+            <Button Grid.Column="2"
+                    VerticalAlignment="Center"
+                    AutomationProperties.AutomationId="gemini-account-connect"
+                    AutomationProperties.Name="{DynamicResource L.gemini_connect}"
+                    Click="OnConnect"
+                    ToolTip="{DynamicResource L.gemini_connect}">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource GeminiPlainButton}">
+                        <Setter Property="Background" Value="{DynamicResource DividerBrush}" />
+                        <Setter Property="Padding" Value="7" />
+                        <Style.Triggers>
+                            <!-- The divider colour of a contrast theme is the text colour. -->
+                            <DataTrigger Binding="{Binding Path=(gauges:DesignScope.Tokens).IsHighContrast, RelativeSource={RelativeSource Self}}" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+                                <Setter Property="BorderThickness" Value="1" />
+                                <Setter Property="Padding" Value="6" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+                <controls:ConnectionGlyph Foreground="{DynamicResource TertiaryTextBrush}" Kind="Link" Size="14" />
+            </Button>
+        </Grid>
+    </Border>
+</UserControl>

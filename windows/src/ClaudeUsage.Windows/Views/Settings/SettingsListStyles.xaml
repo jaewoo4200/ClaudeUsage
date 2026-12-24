@@ -1,0 +1,272 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="clr-namespace:ClaudeUsage.Windows.Controls"
+                    xmlns:gauges="clr-namespace:ClaudeUsage.Windows.Controls.Gauges">
+    <!-- The pickers whose choices are rows or tiles: themes, appearance, language, companions and
+         services. -->
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="SettingsStyles.xaml" />
+    </ResourceDictionary.MergedDictionaries>
+
+    <Geometry x:Key="CheckMark">M 1,4.2 L 3.6,6.8 L 8.4,1.6</Geometry>
+
+    <!-- Without a scroll viewer of its own a list leaves the mouse wheel to the page. -->
+    <Style x:Key="SettingsChoiceList" TargetType="ListBox">
+        <Setter Property="SelectedValuePath" Value="Value" />
+        <Setter Property="controls:ChoicePicker.AlwaysHasChoice" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBox">
+                    <ItemsPresenter />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="SettingsChoiceItem" TargetType="ListBoxItem">
+        <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
+        <Setter Property="AutomationProperties.HelpText" Value="{Binding Description}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsButtonFocus}" />
+    </Style>
+
+    <!-- A tile that is filled with the accent colour while it is selected. Its corner radius is in
+         the tag, because list items have no property for it. -->
+    <Style x:Key="LanguageTile" TargetType="ListBoxItem" BasedOn="{StaticResource SettingsChoiceItem}">
+        <Setter Property="Margin" Value="4,0" />
+        <Setter Property="Padding" Value="0,10" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Tag">
+            <Setter.Value>
+                <CornerRadius>10</CornerRadius>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Grid>
+                        <Border Style="{StaticResource SettingsSurface}"
+                                CornerRadius="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" />
+                        <Border controls:SettingsMotion.Duration="{TemplateBinding controls:SettingsMotion.Duration}"
+                                controls:SettingsMotion.IsShown="{TemplateBinding IsSelected}"
+                                Background="{DynamicResource AccentBrush}"
+                                CornerRadius="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" />
+                        <ContentPresenter Margin="{TemplateBinding Padding}"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="AppearanceTile" TargetType="ListBoxItem" BasedOn="{StaticResource LanguageTile}">
+        <Setter Property="Padding" Value="0,12" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="controls:SettingsMotion.Duration" Value="0:0:0.2" />
+        <Setter Property="Tag">
+            <Setter.Value>
+                <CornerRadius>12</CornerRadius>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Half circle, sun and moon in a box of 15. The sun needs lines for its rays. -->
+    <Style x:Key="AppearanceSymbol" TargetType="Path">
+        <Setter Property="Width" Value="15" />
+        <Setter Property="Height" Value="15" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="Fill" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" />
+        <Setter Property="StrokeThickness" Value="1.5" />
+        <Setter Property="StrokeStartLineCap" Value="Round" />
+        <Setter Property="StrokeEndLineCap" Value="Round" />
+        <Setter Property="Data"
+                Value="M 0.5,7.5 A 7,7 0 1 1 14.5,7.5 A 7,7 0 1 1 0.5,7.5 Z M 7.5,2 A 5.5,5.5 0 0 1 7.5,13 Z" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Value}" Value="Light">
+                <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" />
+                <Setter Property="Data"
+                        Value="M 4.8,7.5 A 2.7,2.7 0 1 1 10.2,7.5 A 2.7,2.7 0 1 1 4.8,7.5 Z M 7.5,0.9 V 1.9 M 7.5,13.1 V 14.1 M 0.9,7.5 H 1.9 M 13.1,7.5 H 14.1 M 2.85,2.85 L 3.5,3.5 M 12.15,2.85 L 11.5,3.5 M 2.85,12.15 L 3.5,11.5 M 12.15,12.15 L 11.5,11.5" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Value}" Value="Dark">
+                <Setter Property="Data" Value="M 5.6,1.2 A 6.7,6.7 0 1 0 13.8,9.4 A 5.9,5.9 0 0 1 5.6,1.2 Z" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="ThemeItem" TargetType="ListBoxItem" BasedOn="{StaticResource SettingsChoiceItem}">
+        <Setter Property="Margin" Value="0,4" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Grid>
+                        <Border Style="{StaticResource SettingsSurface}" CornerRadius="12" />
+                        <Grid Margin="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="36" />
+                                <ColumnDefinition Width="20" />
+                            </Grid.ColumnDefinitions>
+                            <ContentPresenter VerticalAlignment="Center" />
+                            <Ellipse x:Name="EmptyMark"
+                                     Grid.Column="2"
+                                     Width="21.5"
+                                     Height="21.5"
+                                     Margin="-0.75"
+                                     Stroke="{DynamicResource DividerBrush}"
+                                     StrokeThickness="1.5" />
+                            <Grid Grid.Column="2"
+                                  Width="20"
+                                  Height="20"
+                                  controls:SettingsMotion.Duration="0:0:0.2"
+                                  controls:SettingsMotion.IsShown="{TemplateBinding IsSelected}">
+                                <Ellipse Fill="{DynamicResource AccentBrush}" />
+                                <Path HorizontalAlignment="Center"
+                                      VerticalAlignment="Center"
+                                      Data="{StaticResource CheckMark}"
+                                      Stroke="{DynamicResource AccentForegroundBrush}"
+                                      StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round"
+                                      StrokeStartLineCap="Round"
+                                      StrokeThickness="1.8" />
+                            </Grid>
+                        </Grid>
+                        <Border x:Name="Outline"
+                                controls:SettingsMotion.Duration="0:0:0.2"
+                                controls:SettingsMotion.IsShown="{TemplateBinding IsSelected}"
+                                BorderBrush="{DynamicResource AccentBrush}"
+                                BorderThickness="1"
+                                CornerRadius="12" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="EmptyMark" Property="Visibility" Value="Hidden" />
+                        </Trigger>
+                        <!-- The frame of the surface already has one pixel. -->
+                        <DataTrigger Binding="{Binding Path=(gauges:DesignScope.Tokens).IsHighContrast, RelativeSource={RelativeSource Self}}" Value="True">
+                            <Setter TargetName="Outline" Property="BorderThickness" Value="2" />
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- macOS clips the outer half of these lines, 1 and 1.5 points wide. Slightly more than a half
+         still rounds up to a pixel at 100%. -->
+    <Style x:Key="CompanionItem" TargetType="ListBoxItem" BasedOn="{StaticResource SettingsChoiceItem}">
+        <Setter Property="Height" Value="40" />
+        <Setter Property="Margin" Value="3" />
+        <Setter Property="Padding" Value="7,0" />
+        <Setter Property="ToolTip" Value="{Binding Description}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Grid>
+                        <Border x:Name="Surface"
+                                Background="{DynamicResource SurfaceBrush}"
+                                BorderBrush="{DynamicResource BorderBrush}"
+                                BorderThickness="0.51"
+                                CornerRadius="6" />
+                        <Border x:Name="SelectionFill"
+                                Background="{DynamicResource AccentBrush}"
+                                CornerRadius="6"
+                                Opacity="0" />
+                        <Border x:Name="SelectionOutline"
+                                BorderBrush="{DynamicResource AccentBrush}"
+                                CornerRadius="6" />
+                        <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Surface" Property="Background" Value="Transparent" />
+                            <Setter TargetName="Surface" Property="BorderThickness" Value="0" />
+                            <Setter TargetName="SelectionFill" Property="Opacity" Value="0.12" />
+                            <Setter TargetName="SelectionOutline" Property="BorderThickness" Value="0.75" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A service that is on or off. The last one that is on shows a lock and does not move. -->
+    <Style x:Key="ServiceChip" TargetType="ToggleButton">
+        <Setter Property="Height" Value="36" />
+        <Setter Property="Margin" Value="4,0" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsButtonFocus}" />
+        <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+        <Setter Property="AutomationProperties.ItemStatus" Value="{Binding StateText}" />
+        <Setter Property="AutomationProperties.HelpText" Value="{Binding LockedHelp}" />
+        <Setter Property="ToolTip" Value="{Binding LockedHelp}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Grid>
+                        <Border Style="{StaticResource SettingsSurface}" CornerRadius="10" />
+                        <Border controls:SettingsMotion.IsShown="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}}"
+                                Background="{DynamicResource AccentBrush}"
+                                CornerRadius="10" />
+                        <Grid Margin="{TemplateBinding Padding}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ContentPresenter VerticalAlignment="Center" />
+                            <Grid x:Name="Marks" Grid.Column="1" Height="14" VerticalAlignment="Center">
+                                <Ellipse x:Name="OffMark"
+                                         Width="13"
+                                         Height="13"
+                                         Stroke="{DynamicResource TertiaryTextBrush}"
+                                         StrokeThickness="1.5" />
+                                <Grid x:Name="OnMark" Width="14" Visibility="Collapsed">
+                                    <Ellipse Fill="{DynamicResource AccentForegroundBrush}" />
+                                    <Path HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          Width="6.6"
+                                          Data="{StaticResource CheckMark}"
+                                          Stretch="Uniform"
+                                          Stroke="{DynamicResource AccentBrush}"
+                                          StrokeEndLineCap="Round"
+                                          StrokeLineJoin="Round"
+                                          StrokeStartLineCap="Round"
+                                          StrokeThickness="1.6" />
+                                </Grid>
+                                <Path x:Name="LockMark"
+                                      Width="8"
+                                      Height="11"
+                                      Data="M 1.2,4.6 H 1.6 V 3 A 2.4,2.4 0 0 1 6.4,3 V 4.6 H 6.8 A 1.2,1.2 0 0 1 8,5.8 V 9.8 A 1.2,1.2 0 0 1 6.8,11 H 1.2 A 1.2,1.2 0 0 1 0,9.8 V 5.8 A 1.2,1.2 0 0 1 1.2,4.6 Z M 2.9,4.6 H 5.1 V 3 A 1.1,1.1 0 0 0 2.9,3 Z"
+                                      Fill="{DynamicResource AccentForegroundBrush}"
+                                      Opacity="0.7"
+                                      Visibility="Collapsed" />
+                            </Grid>
+                        </Grid>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+                            <Setter TargetName="OffMark" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="OnMark" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <DataTrigger Binding="{Binding IsLocked}" Value="True">
+                            <Setter TargetName="OnMark" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="LockMark" Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>
