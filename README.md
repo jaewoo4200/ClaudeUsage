@@ -118,7 +118,7 @@ Claude가 초기화 시각을 소수점 없이 보낼 때 메뉴바와 위젯에
   <img src="docs/assets/releases/1.7.0/settings-services-ko.png" width="400" alt="설정의 표시할 서비스">
 </p>
 
-> 실제 앱을 데모 데이터로 렌더링한 화면입니다. 개인 계정, 대화 내용, 인증정보는 포함하지 않았습니다. 새로운 macOS 기능은 Windows 알파와 별도로 배포됩니다.
+> 실제 앱을 데모 데이터로 렌더링한 화면입니다. 개인 계정, 대화 내용, 인증정보는 포함하지 않았습니다.
 
 ### 메뉴바 라벨
 
@@ -303,7 +303,7 @@ Gemini **웹·앱 구독**의 5시간·주간 사용률과 각 초기화 시각�
 
 이번 Mac 통합에는 Codex 이름별 한도 우선 조회, Claude 활성 조직 우선 선택, 스트리밍 중 같은 메시지의 토큰을 **최대 누적값으로 한 번만 계산**하는 수정도 포함됩니다. `CLAUDE_CONFIG_DIR`을 지정한 경우 그 아래 `projects`를 조회합니다. 이 토큰 합계는 여전히 해당 Mac에 남아 있는 Claude Code 로그 범위이며, 다른 PC의 로그까지 합산하지 않습니다.
 
-Windows 포팅과 5600H MiniPC 실기 테스트는 다음 단계로 분리했습니다. 위 macOS 추가 기능이 기존 Windows 알파에 들어간 것으로 간주하면 안 됩니다. 현재 검증 범위와 배포 전 남은 항목은 [통합 검토 기록](docs/release-integration-review.md)에 있습니다.
+Windows 앱 1.8.2에도 같은 기능이 있습니다. macOS와 다른 점은 [Windows 11 x64](#-windows-11-x64)에 정리했습니다.
 
 ## 🔒 안전한가요? Keychain 안내
 
@@ -409,31 +409,45 @@ Spark 표시를 끄면 Spark 전용 한도는 계산에서도 제외되고, 표�
 
 > 코드 서명을 한다면(Apple Developer ID, $99/년) 이 다이얼로그 자체가 안 떠요. 무료 오픈소스라 서명을 안 했고, 이게 macOS의 표준 절차입니다.
 
-## 🪟 Windows 11 x64 알파
+## 🪟 Windows 11 x64
 
-macOS 정식 배포판과 별도로, `windows/`에 **Windows 11 x64 개발자 알파**가 있습니다. .NET 10 WPF 기반 알림 영역 앱이며 Claude와 Codex를 한 플라이아웃과 떠다니는 위젯에서 독립적으로 조회합니다. 세로·가로·전환·분리 배치, 3개 테마, 한국어/영어, 9종 펫, 선택형 14일 로컬 기록을 포함합니다.
+`windows/`에는 macOS 1.8.2와 같은 기능을 갖춘 **Windows 앱 1.8.2**가 있습니다. .NET 10 WPF 기반 알림 영역 앱이며 Claude·Codex·Gemini를 한 플라이아웃과 떠다니는 위젯에서 독립적으로 조회합니다. 세로·가로·전환·분리 배치, 6개 테마, 한국어/영어, 기본 펫 9종과 Codex Pet, Claude 주간 사용 구성, 알림, 새 버전 확인, 오늘 토큰 상세와 비용 추정, 선택형 14일 로컬 기록을 포함합니다. Gemini는 macOS처럼 기본으로 꺼져 있습니다.
 
-> Windows 빌드는 현재 **서명되지 않은 self-contained ZIP**입니다. .NET 런타임은 ZIP에 포함되지만 Claude 로그인에는 Microsoft Edge WebView2 Evergreen Runtime이 필요합니다. Windows 11 x64만 검증 대상으로 삼으며, 서명 설치 프로그램/MSIX와 `win-arm64` 배포는 아직 제공하지 않습니다.
+macOS와 다른 점은 다음과 같습니다.
 
-### Windows 알파 설치
+- 메뉴바 라벨 대신, 표시 중인 서비스마다 숫자 아이콘을 하나씩 알림 영역에 표시합니다.
+- Chrome·Edge·Brave의 세션은 Windows App-Bound Encryption 때문에 읽을 수 없으며, 앱도 읽으려고 시도하지 않습니다. 앱의 자체 창에서 로그인하거나, 동의한 뒤 Firefox 세션을 가져오거나, 세션을 직접 입력합니다.
+- Windows 글꼴을 사용합니다. Claude나 Codex 데스크톱 앱의 아이콘을 찾지 못하면 앱에 포함된 서비스 아이콘을 표시합니다.
+- 알림은 Windows 알림으로 보내며, 자동 실행은 **Windows 시작 시 실행** 설정으로 켭니다.
 
-1. [GitHub Releases](https://github.com/jaewoo4200/ClaudeUsage/releases)의 Windows prerelease에 `ClaudeUsage-Windows-<version>-win-x64.zip`과 `.zip.sha256`이 첨부되어 있으면 두 파일을 함께 받습니다. 아직 자산이 게시되지 않았다면 아래 개발자 빌드를 사용하세요.
+> Windows 빌드는 현재 **서명되지 않은 self-contained ZIP**입니다. .NET 런타임은 ZIP에 포함되지만 앱의 Claude·Gemini 로그인 창에는 Microsoft Edge WebView2 Evergreen Runtime이 필요합니다. Windows 11 x64만 검증 대상으로 삼으며, 서명 설치 프로그램/MSIX와 `win-arm64` 배포는 아직 제공하지 않습니다.
+
+### Windows 설치
+
+1. [GitHub Releases](https://github.com/jaewoo4200/ClaudeUsage/releases)의 `windows-v1.8.2` 릴리즈에 `ClaudeUsage-Windows-1.8.2-win-x64.zip`과 `.zip.sha256`이 첨부되어 있으면 두 파일을 함께 받습니다. 아직 게시되지 않았다면 아래 개발자 빌드를 사용하세요.
 2. PowerShell에서 `Get-FileHash .\ClaudeUsage-Windows-*-win-x64.zip -Algorithm SHA256` 결과와 `.sha256` 파일을 비교합니다.
-3. ZIP 전체를 폴더에 압축 해제한 뒤 `ClaudeUsage.Windows.exe`를 실행합니다. 압축 파일 안에서 직접 실행하지 마세요. 미서명 알파라 SmartScreen 경고가 나타날 수 있습니다.
-4. Codex는 공식 앱/CLI에서 로그인되어 있어야 하며 필요하면 `codex login`을 실행합니다. Claude는 앱의 **Claude 로그인** 창에서 로그인합니다.
+3. ZIP 전체를 폴더에 압축 해제한 뒤 `ClaudeUsage.Windows.exe`를 실행합니다. 압축 파일 안에서 직접 실행하지 마세요. 서명되지 않은 ZIP이라 SmartScreen 경고가 나타날 수 있습니다.
+4. Codex는 공식 앱/CLI에서 로그인되어 있어야 하며 필요하면 `codex login`을 실행합니다. Claude는 앱의 **Claude 로그인** 창에서 로그인합니다. Firefox 세션을 가져오거나 `sessionKey`를 직접 입력하려면 그 창의 **브라우저 연결**을 누릅니다.
+5. Gemini는 **설정 → 계정 → Gemini 연결**에서 연결합니다. **ClaudeUsage 로그인 창**이나 Firefox를 선택하거나 세션을 직접 입력할 수 있습니다.
 
 ### Windows 데이터 출처와 개인정보
 
 | 표시값 | Windows 데이터 출처 | 로컬 저장/접근 |
 |---|---|---|
 | Codex 한도·오늘 토큰 | 설치된 Codex의 `codex app-server` | `%USERPROFILE%\.codex\auth.json`을 직접 읽거나 토큰을 복사하지 않음 |
-| Claude 5시간·주간·모델 한도 | 격리된 WebView2 로그인 세션으로 `claude.ai` 조회 | Claude 세션 쿠키 헤더를 `%LOCALAPPDATA%\ClaudeUsage\claude-session.dat`에 현재 사용자 범위 DPAPI로 암호화 |
+| Claude 5시간·주간·모델 한도 | 연결한 Claude 세션으로 `claude.ai` 조회 | Claude 세션 쿠키 헤더를 `%LOCALAPPDATA%\ClaudeUsage\claude-session.dat`에 현재 사용자 범위 DPAPI로 암호화 |
+| Gemini 5시간·주간 한도 | 연결한 Google 세션으로 `gemini.google.com` 조회 | Google 로그인 쿠키를 `%LOCALAPPDATA%\ClaudeUsage\gemini-session.dat`에 같은 방식으로 암호화. 자동 재연결 동의, 최근 시도 결과, 최근 조회 실패는 쿠키 없이 `gemini-connection.json`에 저장 |
 | 로컬 추이·펫 상태 | 사용자가 기록을 켠 경우의 사용량 숫자 | `%LOCALAPPDATA%\ClaudeUsage\usage-history.json`, 5분 간격·최대 14일/4,200개 |
-| Claude Code 오늘 토큰 | 기록을 켠 경우 `%USERPROFILE%\.claude\projects\**\*.jsonl`의 시각·숫자형 usage 필드만 합산 | 프롬프트·응답·파일명·프로젝트명은 기록하지 않음 |
+| Claude Code 오늘 토큰·비용 추정 | 기록을 켠 경우 `%USERPROFILE%\.claude\projects\**\*.jsonl`(`CLAUDE_CONFIG_DIR`을 지정했으면 그 아래 `projects`)의 시각·요청 ID·메시지 ID·모델·숫자형 usage 필드 | 프롬프트·응답·파일명·프로젝트명은 기록하지 않음 |
+| Codex 오늘 비용 추정 | 기록을 켠 경우 `CODEX_HOME` 또는 `%USERPROFILE%\.codex`의 `sessions`·`archived_sessions` 로그에 있는 시각·턴 ID·응답 ID·모델·요청별 usage 필드 | 대화 내용은 기록하지 않음 |
 
-Claude 로그인용 WebView2 프로필은 `%TEMP%\ClaudeUsage\WebView2\login-*`에 세션마다 따로 만들고 종료 시 삭제를 시도합니다. 일반 설정은 `%LOCALAPPDATA%\ClaudeUsage\settings.json`에 저장되며 쿠키는 이 파일에 넣지 않습니다. 기록과 JSONL 스캔은 **기본적으로 꺼져 있고 같은 선택 설정으로만 활성화**됩니다.
+Claude 로그인용 WebView2 프로필은 `%TEMP%\ClaudeUsage\WebView2\login-*`에 세션마다 따로 만들고 종료 시 삭제를 시도합니다. Gemini 로그인용 프로필은 `%LOCALAPPDATA%\ClaudeUsage\WebView2\gemini`에 만들며, 그 로그인으로 자동 재연결을 허용한 동안에만 남겨 둡니다. Firefox 세션은 동의한 뒤 선택한 프로필에서만 읽습니다. 이때 쿠키 파일의 사본을 `%LOCALAPPDATA%\ClaudeUsage\tmp`에 잠시 만들었다가 읽은 뒤 삭제합니다.
 
-Claude 클라우드 사용량은 Anthropic이 문서화하지 않은 `claude.ai/api/organizations/.../usage` endpoint에 의존하므로 예고 없이 변경되거나 제한될 수 있습니다. Codex-only 동작은 이 경로와 분리되어 있습니다.
+일반 설정은 `%LOCALAPPDATA%\ClaudeUsage\settings.json`에, 알림 중복을 막기 위한 마지막 상태는 `notification-state.json`에 저장되며 쿠키는 이 파일들에 넣지 않습니다. 기록과 로컬 로그 스캔은 **기본적으로 꺼져 있고 같은 선택 설정으로만 활성화**됩니다.
+
+새 버전 확인은 수동 또는 사용자가 켠 하루 1회 확인으로 GitHub Releases API를 조회합니다. Windows ZIP이 첨부된 정식 `windows-v*` 릴리즈만 안내하며, 자동으로 내려받거나 설치하지 않습니다.
+
+Claude 클라우드 사용량은 Anthropic이 문서화하지 않은 `claude.ai/api/organizations/.../usage` endpoint에 의존하므로 예고 없이 변경되거나 제한될 수 있습니다. Gemini 사용량도 Google의 공식 외부용 API가 아닌 웹 세션에 의존합니다. Codex-only 동작은 이 경로들과 분리되어 있습니다.
 
 ### Windows 개발자 빌드
 
@@ -443,7 +457,7 @@ dotnet test windows/ClaudeUsage.Windows.sln -c Release --no-restore
 pwsh -File windows/scripts/package.ps1 -Runtime win-x64 -SkipRestore -SkipTests
 ```
 
-패키징 스크립트는 `windows/artifacts/`에 self-contained ZIP과 SHA-256 파일을 만듭니다. 전체 실행·진단·개인정보 설명은 [Windows README](windows/README.md), 초기 설계 맥락은 [Windows 포트 HANDOFF](HANDOFF.md)를 참고하세요.
+패키징 스크립트는 `windows/artifacts/`에 self-contained ZIP과 SHA-256 파일을 만듭니다. 전체 실행·진단·개인정보 설명은 [Windows README](windows/README.md), 설계와 검증 현황은 [Windows 포트 HANDOFF](HANDOFF.md)를 참고하세요.
 
 ## 🔧 빌드 (개발자)
 
