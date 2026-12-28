@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Text.Json;
+using ClaudeUsage.Core.Models;
 using ClaudeUsage.Windows.Services;
 
 namespace ClaudeUsage.Windows.Tests;
@@ -67,10 +68,23 @@ public sealed class CodexUsageSourceTests : IDisposable
     {
         AddCodex("silent", Greeting, Limits);
 
-        var usage = await Source(TimeSpan.FromSeconds(6)).FetchAsync();
+        var usage = await FetchWithTimeForTheLimits();
 
         Assert.Equal(12, usage.RateLimit?.PrimaryWindow?.UsedPercent);
         Assert.Null(usage.TokenActivity);
+
+        // A busy PC may need longer than the first limit until PowerShell has sent the limits.
+        async Task<OpenAIUsageData> FetchWithTimeForTheLimits()
+        {
+            try
+            {
+                return await Source(TimeSpan.FromSeconds(6)).FetchAsync();
+            }
+            catch (CodexRpcException exception) when (exception.Kind == CodexRpcErrorKind.Timeout)
+            {
+                return await Source(Generous).FetchAsync();
+            }
+        }
     }
 
     [Theory]

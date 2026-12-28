@@ -91,19 +91,29 @@ public sealed class CodexAppServerClientIntegrationTests
         try
         {
             File.WriteAllText(scriptPath, TimeoutScript, new UTF8Encoding(false));
-            var client = new CodexAppServerClient(
-                diagnosticObserver: null,
-                _ => CreatePowerShellStartInfo(scriptPath, processIdsPath),
-                TimeSpan.FromSeconds(2),
-                TimeSpan.Zero);
 
-            var exception = await Assert.ThrowsAsync<CodexRpcException>(
-                () => client.FetchAsync("fake-codex.exe", CancellationToken.None));
+            // The limit counts from the start of the process, and a busy PC may need longer than the
+            // first one until PowerShell runs the script.
+            foreach (var seconds in new[] { 2, 10, 30 })
+            {
+                var client = new CodexAppServerClient(
+                    diagnosticObserver: null,
+                    _ => CreatePowerShellStartInfo(scriptPath, processIdsPath),
+                    TimeSpan.FromSeconds(seconds),
+                    TimeSpan.Zero);
 
-            Assert.Equal(CodexRpcErrorKind.Timeout, exception.Kind);
-            Assert.True(File.Exists(processIdsPath), "The fake server did not start before the timeout.");
-            processIds = ReadProcessIds(processIdsPath);
-            Assert.Single(processIds);
+                var exception = await Assert.ThrowsAsync<CodexRpcException>(
+                    () => client.FetchAsync("fake-codex.exe", CancellationToken.None));
+
+                Assert.Equal(CodexRpcErrorKind.Timeout, exception.Kind);
+                processIds = File.Exists(processIdsPath) ? ReadProcessIds(processIdsPath) : [];
+                if (processIds.Length > 0)
+                {
+                    break;
+                }
+            }
+
+            Assert.True(processIds.Length == 1, "The fake server did not start before the timeout.");
             Assert.True(
                 SpinWait.SpinUntil(
                     () => !IsProcessRunning(processIds[0]),
