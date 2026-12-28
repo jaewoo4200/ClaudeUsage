@@ -14,8 +14,7 @@ public sealed class HistoryWindowResponsiveTests
     [Fact]
     public void HistoryWindowDeclaresMacPreferredClientSizeAndScrollableBody()
     {
-        Exception? failure = null;
-        var thread = new Thread(() =>
+        WpfTestHost.Run(() =>
         {
             var historyPath = Path.Combine(
                 Path.GetTempPath(),
@@ -27,9 +26,12 @@ public sealed class HistoryWindowResponsiveTests
                     Appearance = AppearanceMode.Light,
                     Language = AppLanguage.English,
                 };
-                var history = new UsageHistoryService(new UsageHistoryStore(historyPath));
-                using var viewModel = new UsageHistoryDashboardViewModel(history, settings);
-                var window = new UsageHistoryDashboardWindow(viewModel);
+                using var usage = new UsageStore(settings);
+                using var viewModel = new UsageHistoryDashboardViewModel(
+                    new UsageHistoryStore(historyPath),
+                    usage,
+                    settings);
+                var window = new UsageHistoryDashboardWindow(viewModel, () => { });
                 var surface = Assert.IsType<System.Windows.Controls.Grid>(window.FindName("HistorySurface"));
                 var bodyScroll = Assert.IsType<ScrollViewer>(window.FindName("HistoryBodyScroll"));
                 var controls = Assert.IsType<Grid>(window.FindName("HistoryControlsGrid"));
@@ -85,10 +87,6 @@ public sealed class HistoryWindowResponsiveTests
                 Assert.Equal(1.5, historyXAxis.StrokeThickness);
                 window.Close();
             }
-            catch (Exception exception)
-            {
-                failure = exception;
-            }
             finally
             {
                 if (File.Exists(historyPath))
@@ -97,13 +95,5 @@ public sealed class HistoryWindowResponsiveTests
                 }
             }
         });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (failure is not null)
-        {
-            throw failure;
-        }
     }
 }

@@ -35,6 +35,7 @@ $startupProject = Join-Path $windowsRoot "src\ClaudeUsage.Startup\ClaudeUsage.St
 $nugetConfig = Join-Path $windowsRoot "NuGet.Config"
 $artifactRoot = Join-Path $windowsRoot "artifacts"
 $publishDirectory = Join-Path $artifactRoot $Runtime
+$startupPublishDirectory = Join-Path $windowsRoot "src\ClaudeUsage.Startup\obj\publish-$Runtime"
 $msixLayoutDirectory = Join-Path $artifactRoot "msix-layout-$Runtime"
 $manifestTemplate = Join-Path $windowsRoot "packaging\msix\AppxManifest.xml.in"
 $appInstallerTemplate = Join-Path $windowsRoot "packaging\msix\ClaudeUsage.appinstaller.in"
@@ -196,6 +197,7 @@ function New-ThirdPartyNotices {
         [Parameter(Mandatory)] [string]$DependenciesPath,
         [Parameter(Mandatory)] [string]$PackagesRoot,
         [Parameter(Mandatory)] [string]$WindowsSdkNetVersion,
+        [Parameter(Mandatory)] [string]$BundledAssetRoot,
         [Parameter(Mandatory)] [string]$DestinationPath
     )
 
@@ -254,6 +256,23 @@ function New-ThirdPartyNotices {
             [void]$builder.AppendLine((Get-Content -LiteralPath $noticeFile.FullName -Raw).TrimEnd())
             [void]$builder.AppendLine()
         }
+    }
+
+    $bundledAssets = @(
+        @{ Name = "Barlow Condensed Light"; Notice = "Fonts\BarlowCondensed-OFL.txt" },
+        @{ Name = "Gemini icon and usage protocol reference"; Notice = "GeminiCredits.txt" }
+    )
+    foreach ($asset in $bundledAssets) {
+        $noticePath = Join-Path $BundledAssetRoot $asset.Notice
+        if (-not (Test-Path -LiteralPath $noticePath -PathType Leaf)) {
+            throw "The license of a bundled asset is missing: $noticePath"
+        }
+
+        [void]$builder.AppendLine(('=' * 78))
+        [void]$builder.AppendLine($asset.Name)
+        [void]$builder.AppendLine(('-' * 78))
+        [void]$builder.AppendLine((Get-Content -LiteralPath $noticePath -Raw -Encoding utf8).TrimEnd())
+        [void]$builder.AppendLine()
     }
 
     Set-Content -LiteralPath $DestinationPath -Value $builder.ToString() -Encoding utf8
@@ -597,9 +616,9 @@ Invoke-DotNet publish $project `
     "-m:1" `
     --output $publishDirectory
 
-# Publish the identity-based login helper into the same self-contained runtime
-# directory. The shared framework files are identical and are overlaid; only the
-# helper's apphost/assembly metadata adds payload size.
+# Publish the identity-based login helper to its build folder and take over only its own files.
+# The helper has no WPF, so its framework copy holds a small WindowsBase.dll without the WPF types.
+# Published into the same folder, that file could replace the real one, depending on file dates.
 Invoke-DotNet publish $startupProject `
     --configuration $Configuration `
     --runtime $Runtime `
@@ -608,7 +627,10 @@ Invoke-DotNet publish $startupProject `
     "-p:PublishSingleFile=false" `
     "-p:ContinuousIntegrationBuild=true" `
     "-m:1" `
-    --output $publishDirectory
+    --output $startupPublishDirectory
+foreach ($startupFile in Get-ChildItem -LiteralPath $startupPublishDirectory -File -Filter "ClaudeUsage.Startup.*") {
+    Copy-Item -LiteralPath $startupFile.FullName -Destination $publishDirectory
+}
 
 $versionOutput = & $DotNet msbuild $project -nologo -getProperty:Version
 if ($LASTEXITCODE -ne 0) {
@@ -724,6 +746,7 @@ New-ThirdPartyNotices `
     -DependenciesPath $dependenciesPath `
     -PackagesRoot (Join-Path $windowsRoot ".packages") `
     -WindowsSdkNetVersion $windowsSdkNetVersion `
+    -BundledAssetRoot (Join-Path $windowsRoot "src\ClaudeUsage.Windows\Resources") `
     -DestinationPath (Join-Path $publishDirectory "THIRD-PARTY-NOTICES.txt")
 
 $script:SigningCertificate = $null
@@ -832,7 +855,7 @@ if ($IncludeMsix) {
             PACKAGE_VERSION = $resolvedPackageVersion
             DISPLAY_NAME = "ClaudeUsage"
             PUBLISHER_DISPLAY_NAME = $PublisherDisplayName
-            DESCRIPTION = "Claude and Codex usage in the Windows notification area and floating widgets."
+            DESCRIPTION = "Claude, Codex, and Gemini usage in the Windows notification area and floating widgets."
         }
         & $assetScript -OutputDirectory (Join-Path $msixLayoutDirectory "Assets") | Out-Null
         if (-not $?) {

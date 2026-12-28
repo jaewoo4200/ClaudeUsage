@@ -31,7 +31,7 @@
           <a href="#whats-new">새 기능</a>
           <a href="#privacy">데이터</a>
           <a href="#install">설치</a>
-          <a href="#windows-alpha">Windows α</a>
+          <a href="#windows-alpha">Windows</a>
         </div>
         <a class="nav-github" href="https://github.com/jaewoo4200/ClaudeUsage" target="_blank" rel="noreferrer">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3.3-.4 6.8-1.6 6.8-7A5.4 5.4 0 0 0 19.4 4 5 5 0 0 0 19.3.5S18.2.1 15 1.8a13.4 13.4 0 0 0-7 0C4.8.1 3.7.5 3.7.5A5 5 0 0 0 3.6 4a5.4 5.4 0 0 0-1.4 3.7c0 5.3 3.5 6.5 6.8 6.9A4.8 4.8 0 0 0 8 18v4M8 19c-3 .9-3-1.7-4-2"/></svg>
@@ -320,7 +320,7 @@
             <p>70%·90% 경고, 서버 조회로 확인한 초기화, 연속 조회 실패 알림은 각각 선택해 켭니다. 설정의 알림 권한 요청·테스트 알림 버튼으로 확인하고, 거절한 권한은 macOS 알림 설정에서 변경합니다. 새 버전 안내는 선택형 하루 1회 GitHub Releases 확인이며 푸시 서버나 자동 설치는 없습니다.</p>
             <img src="assets/releases/1.7.0/settings-notifications-ko.png" alt="알림 권한 요청, 테스트 알림, macOS 알림 설정 버튼" width="420" loading="lazy">
             <p>Codex Pet은 로컬 선택과 이미지 파일을 읽습니다. 클라우드로 이전된 펫은 로컬 원본이 남아 있을 때만 표시하며 클라우드에서만 존재하는 펫은 지원하지 않습니다. 개인 펫과 Codex 내장 이미지는 배포 파일에 포함하지 않습니다. 기존 9종 펫과 사용자의 선택은 유지합니다.</p>
-            <p>Claude·Gemini 웹 사용량은 공식 외부용 API가 아닌 웹 세션에 의존하므로 제공자의 변경에 따라 수정이 필요할 수 있습니다. 이 릴리즈는 macOS용이며 Windows 알파에 Gemini 기능을 추가하지 않습니다.</p>
+            <p>Claude·Gemini 웹 사용량은 공식 외부용 API가 아닌 웹 세션에 의존하므로 제공자의 변경에 따라 수정이 필요할 수 있습니다. Windows 앱의 연결 방법은 <a href="#windows-alpha">Windows 안내</a>에 정리했습니다.</p>
           </details>
         </div>
       </section>
@@ -361,11 +361,11 @@
         <div class="section-inner">
           <div class="windows-alpha-heading">
             <div class="section-heading compact">
-              <p class="kicker">Windows 11 x64 · 개발자 알파</p>
-              <h2>macOS 정식판은 그대로.<br>Windows 포트도 시험할 수 있습니다.</h2>
-              <p>Windows 빌드는 알림 영역 플라이아웃과 네 가지 떠다니는 위젯 배치, Claude·Codex 독립 갱신, 3개 테마, 한국어/영어, 9종 펫과 선택형 로컬 기록을 제공하는 .NET 10 WPF 알파입니다.</p>
+              <p class="kicker">Windows 11 x64 · 1.8.2</p>
+              <h2>macOS와 같은 기능을<br>Windows에서도 사용할 수 있습니다.</h2>
+              <p>Windows 앱 1.8.2는 알림 영역 플라이아웃과 네 가지 떠다니는 위젯 배치, Claude·Codex·Gemini 독립 갱신, 6개 테마, 한국어/영어, 기본 펫 9종과 Codex Pet, 알림, 비용 추정과 선택형 로컬 기록을 제공하는 .NET 10 WPF 앱입니다. 메뉴바 라벨 대신 표시 중인 서비스마다 숫자 아이콘을 하나씩 알림 영역에 표시합니다.</p>
             </div>
-            <span class="alpha-badge">UNSIGNED ALPHA</span>
+            <span class="alpha-badge">UNSIGNED ZIP</span>
           </div>
 
           <div class="windows-alpha-grid">
@@ -377,34 +377,37 @@
             <article>
               <span>로그인</span>
               <h3>각 공급자가 소유</h3>
-              <p>Codex는 설치된 <code>codex app-server</code>를 사용합니다. Claude는 WebView2 Evergreen의 격리 로그인 창을 사용하고 세션 쿠키 헤더를 현재 사용자 DPAPI로 암호화합니다.</p>
+              <p>Codex는 설치된 <code>codex app-server</code>를 사용합니다. Claude와 Gemini는 앱의 WebView2 로그인 창에서 로그인하거나, 동의한 뒤 Firefox 세션을 가져오거나, 세션을 직접 입력해 연결합니다. 세션은 현재 사용자 DPAPI로 암호화합니다. Chrome·Edge·Brave의 세션은 Windows App-Bound Encryption 때문에 읽을 수 없으며, 앱도 읽으려고 시도하지 않습니다.</p>
             </article>
             <article>
               <span>로컬 데이터</span>
               <h3>기본값은 기록 꺼짐</h3>
-              <p>켠 경우에만 5분 간격·최대 14일/4,200개 숫자를 저장하고, Claude Code JSONL에서는 오늘의 시각과 숫자형 usage 필드만 합산합니다.</p>
+              <p>켠 경우에만 5분 간격·최대 14일/4,200개 숫자를 저장하고, Claude Code와 Codex 로컬 로그에서 오늘의 시각·식별자·모델·숫자형 usage 필드만 읽어 토큰과 비용을 계산합니다.</p>
             </article>
           </div>
 
           <div class="windows-paths" aria-label="Windows 로컬 데이터 경로">
             <div><strong>설정</strong><code>%LOCALAPPDATA%\ClaudeUsage\settings.json</code></div>
             <div><strong>Claude 세션</strong><code>%LOCALAPPDATA%\ClaudeUsage\claude-session.dat</code></div>
+            <div><strong>Gemini 세션</strong><code>%LOCALAPPDATA%\ClaudeUsage\gemini-session.dat</code></div>
+            <div><strong>Gemini 재연결 설정</strong><code>%LOCALAPPDATA%\ClaudeUsage\gemini-connection.json</code></div>
+            <div><strong>알림 상태</strong><code>%LOCALAPPDATA%\ClaudeUsage\notification-state.json</code></div>
             <div><strong>선택형 기록</strong><code>%LOCALAPPDATA%\ClaudeUsage\usage-history.json</code></div>
           </div>
 
-          <p class="windows-warning"><strong>정책·호환성 주의:</strong> Claude 사용량은 Anthropic이 문서화하지 않은 <code>claude.ai/api/organizations/.../usage</code> endpoint에 의존하므로 예고 없이 변경되거나 제한될 수 있습니다. Codex-only 동작은 이 경로와 분리되어 있습니다.</p>
+          <p class="windows-warning"><strong>정책·호환성 주의:</strong> Claude 사용량은 Anthropic이 문서화하지 않은 <code>claude.ai/api/organizations/.../usage</code> endpoint에 의존하므로 예고 없이 변경되거나 제한될 수 있습니다. Gemini 사용량도 Google의 공식 외부용 API가 아닌 웹 세션에 의존합니다. Codex-only 동작은 이 경로들과 분리되어 있습니다.</p>
 
           <div class="windows-alpha-actions">
             <a class="button button-primary" href="https://github.com/jaewoo4200/ClaudeUsage/blob/main/windows/README.md" target="_blank" rel="noreferrer">Windows 설치·빌드 안내</a>
-            <a class="button button-secondary" href="https://github.com/jaewoo4200/ClaudeUsage/releases" target="_blank" rel="noreferrer">prerelease 확인</a>
+            <a class="button button-secondary" href="https://github.com/jaewoo4200/ClaudeUsage/releases" target="_blank" rel="noreferrer">Windows 릴리즈 확인</a>
           </div>
-          <p class="windows-release-note">Windows prerelease에 ZIP과 <code>.zip.sha256</code>가 함께 게시된 경우 체크섬을 비교한 뒤 실행하세요. 현재 macOS DMG가 이 사이트의 기본 다운로드입니다.</p>
+          <p class="windows-release-note"><code>windows-v1.8.2</code> 릴리즈에 <code>ClaudeUsage-Windows-1.8.2-win-x64.zip</code>과 <code>.zip.sha256</code>이 함께 게시된 경우 체크섬을 비교한 뒤 실행하세요. 서명되지 않은 ZIP이라 SmartScreen 경고가 나타날 수 있습니다. 현재 macOS DMG가 이 사이트의 기본 다운로드입니다.</p>
 
           <details class="windows-english">
-            <summary>Windows alpha — English summary</summary>
-            <p>This is an unsigned, self-contained developer alpha for Windows 11 x64, separate from the stable macOS download. The .NET runtime is bundled; Claude sign-in requires Microsoft Edge WebView2 Evergreen. There is no signed installer/MSIX or ARM64 package yet.</p>
-            <p>Codex usage comes from the installed <code>codex app-server</code> without reading <code>%USERPROFILE%\.codex\auth.json</code>. Claude uses an isolated WebView2 sign-in profile and stores its session cookie encrypted for the current Windows user with DPAPI. Local history and scanning numeric usage fields from Claude Code JSONL are off by default.</p>
-            <p>Claude quotas depend on an undocumented Anthropic endpoint that may change or be restricted without notice. See the Windows guide for installation, SHA-256 verification, build commands, paths, and privacy details.</p>
+            <summary>Windows — English summary</summary>
+            <p>The Windows app 1.8.2 has the same features as macOS 1.8.2 and shows one number icon per visible service in the notification area instead of a menu bar label. It is an unsigned, self-contained ZIP for Windows 11 x64, so SmartScreen may warn. The .NET runtime is bundled; the app's own Claude and Gemini sign-in windows require Microsoft Edge WebView2 Evergreen. There is no signed installer/MSIX or ARM64 package yet.</p>
+            <p>Codex usage comes from the installed <code>codex app-server</code> without reading <code>%USERPROFILE%\.codex\auth.json</code>. Claude and Gemini connect through the app's own sign-in window, a Firefox session taken over after consent, or a session entered by hand; the sessions are encrypted for the current Windows user with DPAPI. Sessions of Chrome, Edge, and Brave cannot be read because of Windows App-Bound Encryption, and the app does not try to. Local history and scanning usage fields from Claude Code and Codex logs are off by default.</p>
+            <p>Claude quotas depend on an undocumented Anthropic endpoint that may change or be restricted without notice. Gemini usage also depends on a web session rather than an official external Google API. See the Windows guide for installation, SHA-256 verification, build commands, paths, and privacy details.</p>
           </details>
         </div>
       </section>

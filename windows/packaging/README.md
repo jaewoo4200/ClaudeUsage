@@ -148,10 +148,16 @@ separate jobs: the signed candidate is uploaded first, then the
 download and inspect that exact artifact while publication waits. The publish
 job downloads the same artifact rather than rebuilding it, rechecks checksums
 and SignTool verification, and only then creates the release. Signed packages
-and the GitHub release use `windows/SIGNED_RELEASE_NOTES.md`; the unsigned alpha
-notes are never used on this path. Every Windows GitHub release is explicitly
-created with `--latest=false`, and a tag with a SemVer prerelease suffix is also
-created with GitHub's `--prerelease` classification.
+and the GitHub release use `windows/SIGNED_RELEASE_NOTES.md`; the notes for the
+unsigned ZIP (`windows/RELEASE_NOTES.md`) are never used on this path. Every Windows
+GitHub release is explicitly created with `--latest=false`, and a tag with a SemVer
+prerelease suffix is also created with GitHub's `--prerelease` classification.
+
+The in-app update check only offers releases that are not drafts or prereleases,
+are tagged `windows-v<major.minor.patch>` without a version suffix, and have
+`ClaudeUsage-Windows-<version>-win-x64.zip` attached. For version 1.8.2 these are
+`windows-v1.8.2` and `ClaudeUsage-Windows-1.8.2-win-x64.zip`. A release published in
+any other form is never announced by the app.
 
 ## App Installer update channel
 
@@ -182,12 +188,23 @@ the signed MSIX as a manual install/upgrade path.
 
 MSIX owns only its protected program files. The package does not own or delete:
 
-- `%LOCALAPPDATA%\ClaudeUsage` settings, history, and DPAPI session state
+- `%LOCALAPPDATA%\ClaudeUsage`: settings, history, the DPAPI-encrypted Claude and
+  Gemini sessions, the Gemini connection record (`gemini-connection.json`), the
+  notification state (`notification-state.json`), and, while automatic reconnection
+  through the app's sign-in window is allowed, the `WebView2\gemini` browser profile
+  that stays signed in to Google
 - `%USERPROFILE%\.claude`
 - `%USERPROFILE%\.codex`
 
 Uninstall therefore removes binaries and registrations while retaining user
-data. A future explicit in-app “delete my ClaudeUsage data” action must remain a
+data. **Disconnect** in the app removes the Gemini session, its connection record,
+and the browser profile; signing out of Claude removes the Claude session. The
+portable ZIP has no uninstaller: deleting its folder also leaves
+`%LOCALAPPDATA%\ClaudeUsage\notification-icon.png` and the
+`HKCU\Software\Classes\AppUserModelId\ClaudeUsage.Windows` key once notifications
+have been used, and the Run value while Start with Windows is on.
+
+A future explicit in-app “delete my ClaudeUsage data” action must remain a
 separate, user-confirmed operation. Never add provider folders to an installer
 cleanup rule.
 

@@ -1,12 +1,15 @@
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace ClaudeUsage.Windows.Services;
 
 public static class SettingsStore
 {
+    /// <summary>Another program, such as a backup, may hold the file for a moment.</summary>
+    private const int ReadAttempts = 5;
+
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(100);
     private static readonly object SyncRoot = new();
     private static readonly HashSet<string> PendingCorruptPaths = new(
         StringComparer.OrdinalIgnoreCase);
@@ -16,7 +19,7 @@ public static class SettingsStore
         WriteIndented = true,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         PropertyNameCaseInsensitive = true,
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+        Converters = { new SettingsEnumConverter() },
     };
 
     public static string SettingsDirectory => Path.Combine(
@@ -27,55 +30,38 @@ public static class SettingsStore
 
     public static AppSettings Load() => Load(SettingsPath, DateTimeOffset.UtcNow);
 
+    /// <param name="settingsPath">The settings file.</param>
+    /// <param name="quarantineTimestamp">Part of the new name of a file that cannot be used.</param>
+    /// <param name="waitForRetry">Runs before a file that could not be opened is tried again.</param>
     internal static AppSettings Load(
         string settingsPath,
-        DateTimeOffset quarantineTimestamp)
+        DateTimeOffset quarantineTimestamp,
+        Action? waitForRetry = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(settingsPath);
+        waitForRetry ??= static () => Thread.Sleep(RetryDelay);
         var fullSettingsPath = Path.GetFullPath(settingsPath);
 
         lock (SyncRoot)
         {
-            try
+            for (var attempt = 1; ; attempt++)
             {
-                if (!File.Exists(fullSettingsPath))
+                try
                 {
-                    PendingCorruptPaths.Remove(fullSettingsPath);
-                    return CreateDefaults();
+                    return Read(fullSettingsPath, quarantineTimestamp);
                 }
-
-                AppSettings? settings;
-                using (var stream = new FileStream(
-                           fullSettingsPath,
-                           FileMode.Open,
-                           FileAccess.Read,
-                           FileShare.Read))
+                catch (Exception exception) when (
+                    exception is IOException
+                        or UnauthorizedAccessException
+                        or System.Security.SecurityException)
                 {
-                    settings = JsonSerializer.Deserialize<AppSettings>(stream, JsonOptions);
-                }
+                    if (attempt == ReadAttempts)
+                    {
+                        return new AppSettings { StandsInForUnreadFile = true };
+                    }
 
-                if (settings is null)
-                {
-                    QuarantineOrRemember(fullSettingsPath, quarantineTimestamp);
-                    return CreateDefaults();
+                    waitForRetry();
                 }
-
-                PendingCorruptPaths.Remove(fullSettingsPath);
-                settings.Normalize();
-                return settings;
-            }
-            catch (Exception exception) when (
-                exception is JsonException or NotSupportedException)
-            {
-                QuarantineOrRemember(fullSettingsPath, quarantineTimestamp);
-                return CreateDefaults();
-            }
-            catch (Exception exception) when (
-                exception is IOException
-                    or UnauthorizedAccessException
-                    or System.Security.SecurityException)
-            {
-                return CreateDefaults();
             }
         }
     }
@@ -95,9 +81,13 @@ public static class SettingsStore
         var settingsDirectory = Path.GetDirectoryName(fullSettingsPath)
             ?? throw new ArgumentException("A settings directory is required.", nameof(settingsPath));
 
+        if (settings.StandsInForUnreadFile)
+        {
+            return false;
+        }
+
         lock (SyncRoot)
         {
-            settings.Normalize();
             var temporaryPath = fullSettingsPath + ".tmp";
             try
             {
@@ -149,11 +139,41 @@ public static class SettingsStore
         }
     }
 
-    private static AppSettings CreateDefaults()
+    private static AppSettings Read(string settingsPath, DateTimeOffset quarantineTimestamp)
     {
-        var settings = new AppSettings();
+        if (!File.Exists(settingsPath))
+        {
+            PendingCorruptPaths.Remove(settingsPath);
+            return new AppSettings();
+        }
+
+        if (Deserialize(settingsPath) is not { } settings)
+        {
+            QuarantineOrRemember(settingsPath, quarantineTimestamp);
+            return new AppSettings();
+        }
+
+        PendingCorruptPaths.Remove(settingsPath);
         settings.Normalize();
         return settings;
+    }
+
+    /// <returns>Null when the content of the file cannot be used.</returns>
+    private static AppSettings? Deserialize(string settingsPath)
+    {
+        using var stream = new FileStream(
+            settingsPath,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.Read | FileShare.Delete);
+        try
+        {
+            return JsonSerializer.Deserialize<AppSettings>(stream, JsonOptions);
+        }
+        catch (Exception exception) when (exception is JsonException or NotSupportedException)
+        {
+            return null;
+        }
     }
 
     private static void QuarantineOrRemember(

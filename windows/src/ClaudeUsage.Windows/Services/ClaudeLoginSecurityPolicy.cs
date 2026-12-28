@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace ClaudeUsage.Windows.Services;
 
 internal readonly record struct ClaudeLoginCookieCandidate(
@@ -6,14 +8,20 @@ internal readonly record struct ClaudeLoginCookieCandidate(
     string? Domain,
     string? Path);
 
-internal static class ClaudeLoginSecurityPolicy
+internal static partial class ClaudeLoginSecurityPolicy
 {
-    private static readonly string[] SessionCookieNames =
+    private const string SessionKeyName = "sessionKey";
+    private const string OrganizationName = "lastActiveOrg";
+
+    // claude.ai has used these names for its session. They count only without a sessionKey.
+    private static readonly string[] SessionAliasNames =
     [
-        "sessionKey",
         "__Secure-next-auth.session-token",
         "next-auth.session-token",
     ];
+
+    // The session is not complete while one of these pages is open.
+    private static readonly string[] SignInPathParts = ["/login", "/auth", "/oauth", "/signin"];
 
     // These are top-level authentication pages, not subresource hosts. Claude's
     // own origin remains available for email sign-in and the OAuth/SAML return.
@@ -43,64 +51,57 @@ internal static class ClaudeLoginSecurityPolicy
         "pingone.ca",
     ];
 
-    public static bool IsAllowedNavigation(string? rawUri)
-    {
-        if (string.Equals(rawUri, "about:blank", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
+    public static bool IsAllowedNavigation(string? rawUri) =>
+        string.Equals(rawUri, "about:blank", StringComparison.OrdinalIgnoreCase)
+        || (WebAddressPolicy.TryGetSecureHost(rawUri, out var host)
+            && (WebAddressPolicy.IsHostOrSubdomain(host, "claude.ai") || IsIdentityProvider(host)));
 
-        if (!Uri.TryCreate(rawUri, UriKind.Absolute, out var uri)
-            || !uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
-            || !uri.IsDefaultPort
-            || !string.IsNullOrEmpty(uri.UserInfo))
-        {
-            return false;
-        }
+    /// <summary>True for a host where a person or an organization signs in to other sites.</summary>
+    public static bool IsIdentityProvider(string host) =>
+        ExactAuthenticationHosts.Contains(host)
+        || AuthenticationHostZones.Any(zone => WebAddressPolicy.IsHostOrSubdomain(host, zone));
 
-        var host = uri.IdnHost;
-        return IsHostOrSubdomain(host, "claude.ai")
-            || ExactAuthenticationHosts.Contains(host)
-            || AuthenticationHostZones.Any(zone => IsHostOrSubdomain(host, zone));
-    }
+    /// <summary>
+    /// False while the open page is part of signing in. claude.ai sets its cookies before the last
+    /// step, and the organization is chosen only after it.
+    /// </summary>
+    public static bool CanCapture(string? currentPage) =>
+        Uri.TryCreate(currentPage, UriKind.Absolute, out var uri)
+        && !SignInPathParts.Any(part => uri.AbsolutePath.Contains(part, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>
+    /// Keeps the session and the organization last used, and nothing else the site stored.
+    /// Null without a session.
+    /// </summary>
     public static string? BuildSessionCookieHeader(
         IEnumerable<ClaudeLoginCookieCandidate> cookies)
     {
         ArgumentNullException.ThrowIfNull(cookies);
 
-        var eligibleCookies = cookies
-            .Where(IsEligibleSessionCookie)
-            .ToArray();
-        var headerParts = new List<string>(SessionCookieNames.Length);
-
-        // Keep at most one value for each recognized session mechanism. Claude
-        // has changed the cookie name over time, so retaining the known aliases
-        // preserves existing sessions without persisting analytics or UI state.
-        foreach (var cookieName in SessionCookieNames)
+        var values = cookies
+            .Where(cookie => IsClaudeCookie(cookie) && IsSafeCookieValue(cookie.Value))
+            .DistinctBy(cookie => cookie.Name, StringComparer.Ordinal)
+            .ToDictionary(cookie => cookie.Name, cookie => cookie.Value, StringComparer.Ordinal);
+        string[] sessionNames = values.ContainsKey(SessionKeyName)
+            ? [SessionKeyName]
+            : [.. SessionAliasNames.Where(values.ContainsKey)];
+        if (sessionNames.Length == 0)
         {
-            var cookie = eligibleCookies.FirstOrDefault(candidate =>
-                string.Equals(candidate.Name, cookieName, StringComparison.Ordinal));
-            if (!string.IsNullOrEmpty(cookie.Name))
-            {
-                headerParts.Add($"{cookie.Name}={cookie.Value}");
-            }
+            return null;
         }
 
-        return headerParts.Count == 0
-            ? null
-            : string.Join("; ", headerParts);
+        string[] organizationNames =
+            values.TryGetValue(OrganizationName, out var organization)
+                && OrganizationId().IsMatch(organization)
+                    ? [OrganizationName]
+                    : [];
+        return string.Join("; ", sessionNames.Concat(organizationNames).Select(name => $"{name}={values[name]}"));
     }
 
-    private static bool IsEligibleSessionCookie(ClaudeLoginCookieCandidate cookie) =>
-        SessionCookieNames.Contains(cookie.Name, StringComparer.Ordinal)
-        && IsClaudeSessionDomain(cookie.Domain)
-        && string.Equals(cookie.Path, "/", StringComparison.Ordinal)
-        && IsSafeCookieValue(cookie.Value);
-
-    private static bool IsClaudeSessionDomain(string? domain) =>
-        string.Equals(domain, "claude.ai", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(domain, ".claude.ai", StringComparison.OrdinalIgnoreCase);
+    private static bool IsClaudeCookie(ClaudeLoginCookieCandidate cookie) =>
+        (string.Equals(cookie.Domain, "claude.ai", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(cookie.Domain, ".claude.ai", StringComparison.OrdinalIgnoreCase))
+        && string.Equals(cookie.Path, "/", StringComparison.Ordinal);
 
     private static bool IsSafeCookieValue(string value) =>
         !string.IsNullOrEmpty(value)
@@ -108,7 +109,6 @@ internal static class ClaudeLoginSecurityPolicy
         && !value.Contains('\n')
         && !value.Contains(';');
 
-    private static bool IsHostOrSubdomain(string host, string zone) =>
-        host.Equals(zone, StringComparison.OrdinalIgnoreCase)
-        || host.EndsWith($".{zone}", StringComparison.OrdinalIgnoreCase);
+    [GeneratedRegex(@"\A[0-9A-Za-z-]{1,128}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex OrganizationId();
 }

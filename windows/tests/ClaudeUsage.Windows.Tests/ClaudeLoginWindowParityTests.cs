@@ -15,7 +15,7 @@ namespace ClaudeUsage.Windows.Tests;
 public sealed class ClaudeLoginWindowParityTests
 {
     [Fact]
-    public void LoginWindowDeclaresMacGeometryCompactToolbarAndFullBleedWebView()
+    public void LoginWindowDeclaresMacGeometryToolbarAndFullBleedWebView()
     {
         XNamespace presentation = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
         XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
@@ -59,7 +59,7 @@ public sealed class ClaudeLoginWindowParityTests
         var toolbar = rootGrid
             .Elements(presentation + "Border")
             .Single(element => (string?)element.Attribute(x + "Name") == "LoginToolbar");
-        Assert.Equal("36", (string?)toolbar.Attribute("Height"));
+        Assert.Equal("78", (string?)toolbar.Attribute("Height"));
         Assert.Contains(
             toolbar.Descendants(presentation + "TextBlock"),
             element => (string?)element.Attribute(x + "Name") == "StatusText");
@@ -67,8 +67,8 @@ public sealed class ClaudeLoginWindowParityTests
         var expectedButtons = new Dictionary<string, string>
         {
             ["ReloadButton"] = "ReloadButton_Click",
-            ["OpenInDefaultBrowserButton"] = "OpenInDefaultBrowserButton_Click",
-            ["ClearLoginDataButton"] = "ClearLoginDataButton_Click",
+            ["BrowserConnectionButton"] = "BrowserConnectionButton_Click",
+            ["ResetButton"] = "ResetButton_Click",
         };
         var buttons = toolbar.Descendants(presentation + "Button").ToDictionary(
             element => (string)element.Attribute(x + "Name")!,
@@ -83,27 +83,19 @@ public sealed class ClaudeLoginWindowParityTests
     }
 
     [Fact]
-    public void ExternalBrowserActionUsesOnlyTheFixedHttpsClaudeLoginPage()
-    {
-        var startInfo = ClaudeLoginWindow.CreateExternalBrowserStartInfo();
-
-        Assert.Equal("https://claude.ai/login", startInfo.FileName);
-        Assert.True(startInfo.UseShellExecute);
-        Assert.Empty(startInfo.ArgumentList);
-    }
-
-    [Fact]
     public void LoginWindowCreatesTheExpectedNativeClientAreaForTheCurrentWorkArea()
     {
-        RunSta(() =>
+        WpfTestHost.Run(() =>
         {
-            ThemeResourceManager.Initialize(new AppSettings
+            var settings = new AppSettings
             {
                 Appearance = AppearanceMode.Light,
                 Theme = ThemeKind.Daangn,
                 Language = AppLanguage.English,
-            });
-            var window = new ClaudeLoginWindow();
+            };
+            ThemeResourceManager.Initialize(settings);
+            var window = new ClaudeLoginWindow(
+                new MemoryClaudeCookieStore(), settings, ConnectionFixtures.UnusedImport());
             try
             {
                 var handle = new WindowInteropHelper(window).EnsureHandle();
@@ -175,7 +167,7 @@ public sealed class ClaudeLoginWindowParityTests
     [Fact]
     public void LoginChromeProvidesDistinctLightAndDarkSemanticResources()
     {
-        RunSta(() =>
+        WpfTestHost.Run(() =>
         {
             var lightResources = new ResourceDictionary();
             ThemeResourceManager.ApplyResources(
@@ -206,11 +198,7 @@ public sealed class ClaudeLoginWindowParityTests
                          "LoginBorderBrush",
                          "LoginPrimaryTextBrush",
                          "LoginSecondaryTextBrush",
-                         "LoginNoticeBackgroundBrush",
-                         "LoginNoticeBorderBrush",
-                         "LoginNoticeTextBrush",
                          "LoginWebSurfaceBrush",
-                         "LoginWebBorderBrush",
                      })
             {
                 var light = Assert.IsType<SolidColorBrush>(lightResources[key]);
@@ -233,26 +221,31 @@ public sealed class ClaudeLoginWindowParityTests
     [Fact]
     public void LoginWindowRetainsIsolatedProfileAndHardenedWebViewWiring()
     {
-        var source = File.ReadAllText(FindRepositoryFile(
-            "windows",
-            "src",
-            "ClaudeUsage.Windows",
-            "Views",
-            "ClaudeLoginWindow.xaml.cs"));
+        // Both the window and its popups are limited by WebViewGuard.
+        string[] files =
+        [
+            "Views/ClaudeLoginWindow.xaml.cs",
+            "Views/ClaudeLoginPopups.cs",
+            "Services/WebViewGuard.cs",
+        ];
+        var source = string.Join('\n', files.Select(file => File.ReadAllText(FindRepositoryFile(
+            ["windows", "src", "ClaudeUsage.Windows", .. file.Split('/')]))));
         var requiredFragments = new[]
         {
-            "userDataFolder: _profilePath",
-            "core.Settings.AreDevToolsEnabled = false",
-            "core.Settings.IsPasswordAutosaveEnabled = false",
-            "core.Settings.IsGeneralAutofillEnabled = false",
-            "core.Settings.AreDefaultContextMenusEnabled = false",
-            "core.Settings.AreBrowserAcceleratorKeysEnabled = false",
+            "_createEnvironment(_profilePath)",
+            "new WebViewGuard(core, ClaudeLoginSecurityPolicy.IsAllowedNavigation, OnBlocked)",
+            "new WebViewGuard(core, ClaudeLoginSecurityPolicy.IsAllowedNavigation, onBlocked)",
+            "settings.AreDevToolsEnabled = false",
+            "settings.IsPasswordAutosaveEnabled = false",
+            "settings.IsGeneralAutofillEnabled = false",
+            "settings.AreDefaultContextMenusEnabled = false",
+            "settings.AreBrowserAcceleratorKeysEnabled = false",
             "core.DownloadStarting += Core_DownloadStarting",
             "core.LaunchingExternalUriScheme += Core_LaunchingExternalUriScheme",
             "core.NewWindowRequested += Core_NewWindowRequested",
             "core.NavigationStarting += Core_NavigationStarting",
             "core.PermissionRequested += Core_PermissionRequested",
-            "ClaudeLoginSecurityPolicy.IsAllowedNavigation(e.Uri)",
+            "ClaudeLoginSecurityPolicy.IsAllowedNavigation(request.Uri)",
             "e.State = CoreWebView2PermissionState.Deny",
             "e.SavesInProfile = false",
             "core.CookieManager.DeleteAllCookies()",
@@ -282,29 +275,6 @@ public sealed class ClaudeLoginWindowParityTests
         }
 
         throw new FileNotFoundException($"Repository file not found: {Path.Combine(segments)}");
-    }
-
-    private static void RunSta(Action action)
-    {
-        Exception? failure = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                action();
-            }
-            catch (Exception exception)
-            {
-                failure = exception;
-            }
-        });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-        if (failure is not null)
-        {
-            throw failure;
-        }
     }
 
     [DllImport("user32.dll", SetLastError = true)]

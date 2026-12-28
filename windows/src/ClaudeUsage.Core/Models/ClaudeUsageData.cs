@@ -26,7 +26,8 @@ public sealed class ClaudeUsageData
         ClaudeUsageWindow? sevenDayOmelette = null,
         ClaudeUsageWindow? sevenDayFable = null,
         ClaudeExtraUsage? extraUsage = null,
-        IReadOnlyDictionary<string, ClaudeUsageWindow>? additionalSevenDayWindows = null)
+        IReadOnlyDictionary<string, ClaudeUsageWindow>? additionalSevenDayWindows = null,
+        ClaudeUsageBreakdown? sevenDayBreakdown = null)
     {
         FiveHour = fiveHour;
         SevenDay = sevenDay;
@@ -35,6 +36,7 @@ public sealed class ClaudeUsageData
         SevenDayOmelette = sevenDayOmelette;
         SevenDayFable = sevenDayFable;
         ExtraUsage = extraUsage;
+        SevenDayBreakdown = sevenDayBreakdown;
         AdditionalSevenDayWindows = new System.Collections.ObjectModel.ReadOnlyDictionary<string, ClaudeUsageWindow>(
             new Dictionary<string, ClaudeUsageWindow>(
                 additionalSevenDayWindows ?? new Dictionary<string, ClaudeUsageWindow>(),
@@ -55,8 +57,12 @@ public sealed class ClaudeUsageData
 
     public ClaudeExtraUsage? ExtraUsage { get; }
 
+    /// <summary>The service mix of the consumed weekly usage. Its rows are never limits.</summary>
+    public ClaudeUsageBreakdown? SevenDayBreakdown { get; }
+
     public IReadOnlyDictionary<string, ClaudeUsageWindow> AdditionalSevenDayWindows { get; }
 
+    /// <summary>The limits the app shows and records. Sonnet and Opus are read but not among them.</summary>
     public IReadOnlyList<ClaudeUsageCounter> Counters
     {
         get
@@ -64,8 +70,6 @@ public sealed class ClaudeUsageData
             var counters = new List<ClaudeUsageCounter>();
             AddCounter(counters, "five_hour", "Claude", FiveHour, isWeekly: false, isModel: false);
             AddCounter(counters, "seven_day", "Claude", SevenDay, isWeekly: true, isModel: false);
-            AddCounter(counters, "seven_day_sonnet", "Claude Sonnet", SevenDaySonnet, isWeekly: true, isModel: true);
-            AddCounter(counters, "seven_day_opus", "Claude Opus", SevenDayOpus, isWeekly: true, isModel: true);
             AddCounter(counters, "seven_day_omelette", "Claude Design", SevenDayOmelette, isWeekly: true, isModel: true);
             AddCounter(counters, "seven_day_fable", "Claude Fable", SevenDayFable, isWeekly: true, isModel: true);
 
@@ -113,98 +117,6 @@ public sealed class ClaudeUsageData
         1 => value.ToUpperInvariant(),
         _ => char.ToUpperInvariant(value[0]) + value[1..],
     };
-}
-
-public enum ClaudePlan
-{
-    Free,
-    Pro,
-    Max5X,
-    Max20X,
-    Team,
-    Enterprise,
-    Unknown,
-}
-
-public static class ClaudePlanExtensions
-{
-    public static string DisplayName(this ClaudePlan plan) => plan switch
-    {
-        ClaudePlan.Free => "Free",
-        ClaudePlan.Pro => "Pro",
-        ClaudePlan.Max5X => "Max 5x",
-        ClaudePlan.Max20X => "Max 20x",
-        ClaudePlan.Team => "Team",
-        ClaudePlan.Enterprise => "Enterprise",
-        _ => "-",
-    };
-
-    public static string CompactName(this ClaudePlan plan) => plan switch
-    {
-        ClaudePlan.Max5X => "MAX 5X",
-        ClaudePlan.Max20X => "MAX 20X",
-        ClaudePlan.Enterprise => "ENT",
-        ClaudePlan.Unknown => "-",
-        _ => plan.DisplayName().ToUpperInvariant(),
-    };
-
-    public static ClaudePlan Parse(IEnumerable<string>? capabilities, string? rateLimitTier)
-    {
-        var tier = rateLimitTier?.Trim().ToLowerInvariant();
-        if (!string.IsNullOrEmpty(tier))
-        {
-            if (tier.Contains("max_20x", StringComparison.Ordinal))
-            {
-                return ClaudePlan.Max20X;
-            }
-
-            if (tier.Contains("max_5x", StringComparison.Ordinal)
-                || tier.Contains("max", StringComparison.Ordinal))
-            {
-                return ClaudePlan.Max5X;
-            }
-
-            if (tier.Contains("pro", StringComparison.Ordinal))
-            {
-                return ClaudePlan.Pro;
-            }
-
-            if (tier.Contains("team", StringComparison.Ordinal))
-            {
-                return ClaudePlan.Team;
-            }
-
-            if (tier.Contains("enterprise", StringComparison.Ordinal))
-            {
-                return ClaudePlan.Enterprise;
-            }
-        }
-
-        var normalized = new HashSet<string>(
-            capabilities ?? [],
-            StringComparer.OrdinalIgnoreCase);
-        if (normalized.Contains("claude_max"))
-        {
-            return ClaudePlan.Max5X;
-        }
-
-        if (normalized.Contains("claude_pro"))
-        {
-            return ClaudePlan.Pro;
-        }
-
-        if (normalized.Contains("claude_team"))
-        {
-            return ClaudePlan.Team;
-        }
-
-        if (normalized.Contains("claude_enterprise"))
-        {
-            return ClaudePlan.Enterprise;
-        }
-
-        return normalized.Contains("chat") ? ClaudePlan.Free : ClaudePlan.Unknown;
-    }
 }
 
 public sealed class ClaudeOrganization

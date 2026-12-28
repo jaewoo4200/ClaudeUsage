@@ -25,6 +25,7 @@ public sealed class AccessibilityTests
         "SecondarySurfaceBrush",
         "WidgetSecondarySurfaceBrush",
         "MetricCardBackgroundBrush",
+        "ControlFaceBrush",
         "PrimaryTextBrush",
         "SecondaryTextBrush",
         "TertiaryTextBrush",
@@ -44,6 +45,14 @@ public sealed class AccessibilityTests
         "DangerTrackBrush",
         "ClaudeProviderBrush",
         "CodexProviderBrush",
+        "ClaudeNameBrush",
+        "CodexNameBrush",
+        "GeminiNameBrush",
+        "StatusDotBrush",
+        "GaugeCaptionBrush",
+        "RingTrackBrush",
+        "SectionDividerBrush",
+        "InverseTextBrush",
         "AppIconGradientBrush",
         "AccentGradientBrush",
         "WarningGradientBrush",
@@ -53,17 +62,13 @@ public sealed class AccessibilityTests
         "LoginBorderBrush",
         "LoginPrimaryTextBrush",
         "LoginSecondaryTextBrush",
-        "LoginNoticeBackgroundBrush",
-        "LoginNoticeBorderBrush",
-        "LoginNoticeTextBrush",
         "LoginWebSurfaceBrush",
-        "LoginWebBorderBrush",
     ];
 
     [Fact]
     public void HighContrastOverlayLoadsLastAndProvidesEverySemanticBrush()
     {
-        RunSta(() =>
+        WpfTestHost.Run(() =>
         {
             var resources = new ResourceDictionary();
             var settings = new AppSettings
@@ -75,7 +80,7 @@ public sealed class AccessibilityTests
 
             ThemeResourceManager.ApplyResources(resources, settings, highContrast: true);
 
-            Assert.Equal(4, resources.MergedDictionaries.Count);
+            Assert.Equal(5, resources.MergedDictionaries.Count);
             var overlay = resources.MergedDictionaries[^1];
             Assert.EndsWith(
                 ThemeResourceManager.HighContrastDictionaryPath,
@@ -119,7 +124,7 @@ public sealed class AccessibilityTests
     [Fact]
     public void HighContrastPropertyChangeSwapsOnlyTheLastOverlayLive()
     {
-        RunSta(() =>
+        WpfTestHost.Run(() =>
         {
             var resources = new ResourceDictionary();
             var settings = new AppSettings
@@ -130,7 +135,7 @@ public sealed class AccessibilityTests
             };
 
             ThemeResourceManager.ApplyResources(resources, settings, highContrast: false);
-            Assert.Equal(3, resources.MergedDictionaries.Count);
+            Assert.Equal(4, resources.MergedDictionaries.Count);
             Assert.DoesNotContain(
                 resources.MergedDictionaries,
                 dictionary => IsHighContrastDictionary(dictionary));
@@ -140,14 +145,14 @@ public sealed class AccessibilityTests
                 settings,
                 nameof(SystemParameters.MenuAnimation),
                 highContrast: true));
-            Assert.Equal(3, resources.MergedDictionaries.Count);
+            Assert.Equal(4, resources.MergedDictionaries.Count);
 
             Assert.True(ThemeResourceManager.ProcessSystemParametersChange(
                 resources,
                 settings,
                 nameof(SystemParameters.HighContrast),
                 highContrast: true));
-            Assert.Equal(4, resources.MergedDictionaries.Count);
+            Assert.Equal(5, resources.MergedDictionaries.Count);
             Assert.True(IsHighContrastDictionary(resources.MergedDictionaries[^1]));
 
             Assert.True(ThemeResourceManager.ProcessSystemParametersChange(
@@ -155,7 +160,7 @@ public sealed class AccessibilityTests
                 settings,
                 nameof(SystemParameters.HighContrast),
                 highContrast: false));
-            Assert.Equal(3, resources.MergedDictionaries.Count);
+            Assert.Equal(4, resources.MergedDictionaries.Count);
             Assert.DoesNotContain(
                 resources.MergedDictionaries,
                 dictionary => IsHighContrastDictionary(dictionary));
@@ -165,7 +170,7 @@ public sealed class AccessibilityTests
     [Fact]
     public void LoginSemanticBrushesPreserveTheOriginalNormalModePixels()
     {
-        RunSta(() =>
+        WpfTestHost.Run(() =>
         {
             var uri = new Uri(
                 "/ClaudeUsage.Windows;component/Resources/Colors.xaml",
@@ -181,11 +186,7 @@ public sealed class AccessibilityTests
                 ["LoginBorderBrush"] = Color.FromRgb(0xE8, 0xDE, 0xD4),
                 ["LoginPrimaryTextBrush"] = Color.FromRgb(0x2D, 0x29, 0x26),
                 ["LoginSecondaryTextBrush"] = Color.FromRgb(0x6D, 0x62, 0x5A),
-                ["LoginNoticeBackgroundBrush"] = Color.FromRgb(0xFF, 0xF3, 0xDA),
-                ["LoginNoticeBorderBrush"] = Color.FromRgb(0xF0, 0xC4, 0x6B),
-                ["LoginNoticeTextBrush"] = Color.FromRgb(0x76, 0x51, 0x16),
                 ["LoginWebSurfaceBrush"] = Colors.White,
-                ["LoginWebBorderBrush"] = Color.FromRgb(0xD8, 0xCE, 0xC4),
             };
 
             foreach (var (key, color) in expected)
@@ -205,16 +206,13 @@ public sealed class AccessibilityTests
     }
 
     [Fact]
-    public void CustomInteractiveTemplatesExposeKeyboardFocusTriggers()
+    public void CustomInteractiveTemplatesShowTheKeyboardFocus()
     {
         XNamespace presentation = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
-        var files = new[]
-        {
-            FindRepositoryFile("windows", "src", "ClaudeUsage.Windows", "Resources", "Controls.xaml"),
-            FindRepositoryFile("windows", "src", "ClaudeUsage.Windows", "Views", "SettingsWindow.xaml"),
-            FindRepositoryFile("windows", "src", "ClaudeUsage.Windows", "Views", "UsageHistoryDashboardWindow.xaml"),
-            FindRepositoryFile("windows", "src", "ClaudeUsage.Windows", "Views", "WidgetView.xaml"),
-        };
+        var files = Directory
+            .GetFiles(FindRepositoryFile("windows", "src", "ClaudeUsage.Windows"), "*.xaml", SearchOption.AllDirectories)
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal));
 
         var missing = new List<string>();
         foreach (var file in files)
@@ -228,11 +226,14 @@ public sealed class AccessibilityTests
                     continue;
                 }
 
+                // A focus visual is drawn by WPF around the control, a trigger by the template itself.
+                var hasFocusVisual = HasFocusVisual(template.Ancestors(presentation + "Style").First());
                 var hasFocusTrigger = template
                     .Descendants(presentation + "Trigger")
                     .Select(trigger => (string?)trigger.Attribute("Property"))
-                    .Any(property => property is "IsKeyboardFocused" or "IsKeyboardFocusWithin");
-                if (!hasFocusTrigger)
+                    .Any(property => property is "IsKeyboardFocused" or "IsKeyboardFocusWithin"
+                        or "accessibility:KeyboardFocusRing.IsShown");
+                if (!hasFocusVisual && !hasFocusTrigger)
                 {
                     var line = ((IXmlLineInfo)template).LineNumber;
                     missing.Add($"{Path.GetFileName(file)}:{line} ({targetType})");
@@ -243,6 +244,25 @@ public sealed class AccessibilityTests
         Assert.True(
             missing.Count == 0,
             $"Custom interactive templates without keyboard focus feedback: {string.Join(", ", missing)}");
+    }
+
+    /// <summary>Follows BasedOn to the styles of the same file.</summary>
+    private static bool HasFocusVisual(XElement style)
+    {
+        var setter = style
+            .Elements(style.Name.Namespace + "Setter")
+            .FirstOrDefault(setter => (string?)setter.Attribute("Property") == "FocusVisualStyle");
+        if (setter is not null)
+        {
+            return (string?)setter.Attribute("Value") != "{x:Null}";
+        }
+
+        XName key = XName.Get("Key", "http://schemas.microsoft.com/winfx/2006/xaml");
+        var parent = ((string?)style.Attribute("BasedOn"))?.Replace("{StaticResource ", string.Empty).TrimEnd('}');
+        return style.Document!
+            .Descendants(style.Name)
+            .FirstOrDefault(candidate => parent is not null && (string?)candidate.Attribute(key) == parent)
+            is { } baseStyle && HasFocusVisual(baseStyle);
     }
 
     [Fact]
@@ -271,7 +291,7 @@ public sealed class AccessibilityTests
     [Fact]
     public void LiveRegionBehaviorRaisesTheUiaLiveRegionChangedEvent()
     {
-        RunSta(() =>
+        WpfTestHost.Run(() =>
         {
             var textBlock = new TextBlock { Text = "Updated" };
             AutomationEvents? raisedEvent = null;
@@ -291,14 +311,14 @@ public sealed class AccessibilityTests
     [Fact]
     public void UsageHistoryChartExposesAConciseDataSummaryToAutomation()
     {
-        RunSta(() =>
+        WpfTestHost.Run(() =>
         {
             var now = DateTimeOffset.Now;
             var chart = new UsageHistoryChart();
-            chart.Resources["History.ChartTitle"] = "Limit usage";
-            chart.Resources["History.ChartAccessibilityEmpty"] = "No usage samples.";
-            chart.Resources["History.ChartAccessibilitySummary"] = "{0} series. {1}";
-            chart.Resources["History.ChartAccessibilitySeries"] =
+            chart.Resources["L.history_chart_title"] = "Limit usage";
+            chart.Resources["L.history_chart_accessibility_empty"] = "No usage samples.";
+            chart.Resources["L.history_chart_accessibility_summary"] = "{0} series. {1}";
+            chart.Resources["L.history_chart_accessibility_series"] =
                 "{0}: {1} samples, latest {2:0.#}%, range {3:0.#}–{4:0.#}%.";
             chart.Series =
             [
@@ -345,29 +365,6 @@ public sealed class AccessibilityTests
         }
 
         throw new FileNotFoundException($"Repository path not found: {Path.Combine(segments)}");
-    }
-
-    private static void RunSta(Action action)
-    {
-        Exception? failure = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                action();
-            }
-            catch (Exception exception)
-            {
-                failure = exception;
-            }
-        });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-        if (failure is not null)
-        {
-            throw failure;
-        }
     }
 
     private sealed class TestTextBlockAutomationPeer(TextBlock owner)

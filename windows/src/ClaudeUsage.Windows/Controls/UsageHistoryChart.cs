@@ -13,11 +13,32 @@ using Point = System.Windows.Point;
 
 namespace ClaudeUsage.Windows.Controls;
 
+/// <summary>
+/// The plot with its time and percent labels. The legend belongs to the window, because it wraps.
+/// Sizes come from the macOS 1.8.0 capture of the same data.
+/// </summary>
 public sealed class UsageHistoryChart : FrameworkElement
 {
-    private const double RightLabelWidth = 34;
-    private const double BottomLabelHeight = 25;
-    private const double YAxisLabelGap = 4;
+    private const double PercentLabelWidth = 34;
+    private const double TimeLabelHeight = 18;
+    private const double LabelGap = 4.5;
+    private const double TimeLabelCenter = 11;
+    private const double LabelFontSize = 11;
+    private const double LineWidth = 2;
+    private const double TimeGridOpacity = 0.7;
+    private const double GridDash = 3;
+
+    /// <summary>Swift Charts' symbolSize(14) is an area, so the radius is about 2.1.</summary>
+    private static readonly double PointRadius = Math.Sqrt(14 / Math.PI);
+
+    private static readonly Typeface LabelTypeface = new(
+        new FontFamily("Segoe UI Variable Text, Segoe UI"),
+        FontStyles.Normal,
+        FontWeights.Normal,
+        FontStretches.Normal);
+
+    /// <summary>With more points than this the line alone is easier to read.</summary>
+    private const int PointLimit = 80;
 
     public static readonly DependencyProperty SeriesProperty = DependencyProperty.Register(
         nameof(Series),
@@ -28,10 +49,25 @@ public sealed class UsageHistoryChart : FrameworkElement
             FrameworkPropertyMetadataOptions.AffectsRender,
             OnSeriesChanged));
 
+    public static readonly DependencyProperty RangeProperty = DependencyProperty.Register(
+        nameof(Range),
+        typeof(UsageHistoryRange),
+        typeof(UsageHistoryChart),
+        new FrameworkPropertyMetadata(
+            UsageHistoryRange.Day,
+            FrameworkPropertyMetadataOptions.AffectsRender));
+
     public IReadOnlyList<UsageHistoryChartSeries> Series
     {
         get => (IReadOnlyList<UsageHistoryChartSeries>)GetValue(SeriesProperty);
         set => SetValue(SeriesProperty, value);
+    }
+
+    /// <summary>The selected range. It decides whether the time axis shows times or dates.</summary>
+    public UsageHistoryRange Range
+    {
+        get => (UsageHistoryRange)GetValue(RangeProperty);
+        set => SetValue(RangeProperty, value);
     }
 
     protected override AutomationPeer OnCreateAutomationPeer() =>
@@ -39,86 +75,99 @@ public sealed class UsageHistoryChart : FrameworkElement
 
     protected override void OnRender(DrawingContext drawingContext)
     {
+        ArgumentNullException.ThrowIfNull(drawingContext);
         base.OnRender(drawingContext);
-        if (ActualWidth <= RightLabelWidth + 20 || ActualHeight <= BottomLabelHeight + 20)
+        if (ActualWidth <= PercentLabelWidth + 20 || ActualHeight <= TimeLabelHeight + 20)
         {
             return;
         }
 
-        var plot = new Rect(0, 2, ActualWidth - RightLabelWidth, ActualHeight - BottomLabelHeight - 2);
-        var divider = ResourceBrush("DividerBrush", "#286B7684");
-        var tertiary = ResourceBrush("TertiaryTextBrush", "#FF8B95A1");
-        var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        var frame = new Frame(
+            new Rect(0, 0, ActualWidth - PercentLabelWidth, ActualHeight - TimeLabelHeight),
+            ResourceBrush("DividerBrush", "#286B7684"),
+            ResourceBrush("TertiaryTextBrush", "#FF8B95A1"),
+            VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        DrawPercentAxis(drawingContext, frame);
 
-        DrawYAxis(drawingContext, plot, divider, tertiary, dpi);
-
-        var points = Series.SelectMany(series => series.Points).ToArray();
-        if (points.Length == 0)
+        var pointCount = Series.Sum(series => series.Points.Count);
+        if (pointCount == 0)
         {
             return;
         }
 
-        var start = points.Min(point => point.Timestamp);
-        var end = points.Max(point => point.Timestamp);
+        var start = Series.SelectMany(series => series.Points).Min(point => point.Timestamp);
+        var end = Series.SelectMany(series => series.Points).Max(point => point.Timestamp);
         if (end <= start)
         {
             start = start.AddMinutes(-1);
             end = end.AddMinutes(1);
         }
 
-        DrawXAxis(drawingContext, plot, divider, tertiary, dpi, start, end);
-
-        drawingContext.PushClip(new RectangleGeometry(plot));
-        var showPoints = points.Length < 80;
+        DrawTimeAxis(drawingContext, frame, start, end, Range);
         foreach (var series in Series)
         {
-            DrawSeries(drawingContext, plot, series, start, end, showPoints);
+            DrawSeries(drawingContext, frame.Plot, series, start, end, pointCount < PointLimit);
         }
-        drawingContext.Pop();
     }
 
-    private static void DrawYAxis(
-        DrawingContext context,
-        Rect plot,
-        Brush divider,
-        Brush text,
-        double dpi)
+    private static void DrawPercentAxis(DrawingContext context, Frame frame)
     {
-        var gridPen = new Pen(divider, 1);
-        gridPen.Freeze();
+        var plot = frame.Plot;
         foreach (var value in new[] { 0, 25, 50, 75, 100 })
         {
             var y = plot.Bottom - (value / 100d * plot.Height);
-            context.DrawLine(gridPen, new Point(plot.Left, y), new Point(plot.Right, y));
-            var label = Text($"{value}%", 10.5, text, dpi);
-            context.DrawText(label, new Point(plot.Right + YAxisLabelGap, y - label.Height / 2));
+            var line = new Rect(plot.Left, y - (frame.Hairline / 2), plot.Width, frame.Hairline);
+            context.PushGuidelineSet(new GuidelineSet(null, [line.Top, line.Bottom]));
+            context.DrawRectangle(frame.Grid, null, line);
+            context.Pop();
+
+            var label = Label($"{value}%", frame);
+            context.DrawText(label, new Point(plot.Right + LabelGap, y - (label.Height / 2)));
         }
     }
 
-    private static void DrawXAxis(
+    private static void DrawTimeAxis(
         DrawingContext context,
-        Rect plot,
-        Brush divider,
-        Brush text,
-        double dpi,
+        Frame frame,
         DateTimeOffset start,
-        DateTimeOffset end)
+        DateTimeOffset end,
+        UsageHistoryRange range)
     {
-        var gridBrush = divider.CloneCurrentValue();
-        gridBrush.Opacity *= 0.7;
-        gridBrush.Freeze();
-        var gridPen = new Pen(gridBrush, 1);
-        gridPen.Freeze();
-        var span = end - start;
-        for (var index = 1; index <= 4; index++)
+        var plot = frame.Plot;
+        var pen = new Pen(frame.Grid, frame.Hairline)
         {
-            var ratio = index / 5d;
-            var x = plot.Left + ratio * plot.Width;
-            context.DrawLine(gridPen, new Point(x, plot.Top), new Point(x, plot.Bottom));
-            var timestamp = start + TimeSpan.FromTicks((long)(span.Ticks * ratio));
-            var label = Text(FormatXAxisLabel(timestamp.LocalDateTime, span), 10.5, text, dpi);
-            context.DrawText(label, new Point(x - label.Width / 2, plot.Bottom + 7));
+            // Dash lengths are multiples of the line width.
+            DashStyle = new DashStyle([GridDash / frame.Hairline, GridDash / frame.Hairline], 0),
+            DashCap = PenLineCap.Flat,
+        };
+        pen.Freeze();
+        foreach (var tick in UsageHistoryTimeAxis.Ticks(start, end))
+        {
+            var x = plot.Left + (Ratio(tick, start, end) * plot.Width);
+            var half = frame.Hairline / 2;
+            context.PushGuidelineSet(new GuidelineSet([x - half, x + half], null));
+            context.PushOpacity(TimeGridOpacity);
+            context.DrawLine(pen, new Point(x, plot.Top), new Point(x, plot.Bottom));
+            context.Pop();
+            context.Pop();
+            DrawTimeLabel(context, frame, UsageHistoryTimeAxis.FormatLabel(tick.DateTime, range), x + LabelGap);
         }
+    }
+
+    /// <summary>A label stays inside the plot. One that does not fit ends in an ellipsis.</summary>
+    private static void DrawTimeLabel(DrawingContext context, Frame frame, string text, double left)
+    {
+        var available = frame.Plot.Right - left;
+        if (available < Label("…", frame).Width)
+        {
+            return;
+        }
+
+        var label = Label(text, frame);
+        label.MaxLineCount = 1;
+        label.Trimming = TextTrimming.CharacterEllipsis;
+        label.MaxTextWidth = available;
+        context.DrawText(label, new Point(left, frame.Plot.Bottom + TimeLabelCenter - (label.Height / 2)));
     }
 
     private static void DrawSeries(
@@ -129,34 +178,26 @@ public sealed class UsageHistoryChart : FrameworkElement
         DateTimeOffset end,
         bool showPoints)
     {
-        var ordered = series.Points.OrderBy(point => point.Timestamp).ToArray();
-        if (ordered.Length == 0)
+        if (series.Points.Count == 0)
         {
             return;
         }
 
-        var totalTicks = Math.Max(1L, (end - start).Ticks);
-        Point Map(UsageHistoryChartPoint point)
-        {
-            var xRatio = (point.Timestamp - start).Ticks / (double)totalTicks;
-            var yRatio = Math.Clamp(point.Utilization, 0, 100) / 100d;
-            return new Point(
-                plot.Left + xRatio * plot.Width,
-                plot.Bottom - yRatio * plot.Height);
-        }
-
+        var points = series.Points
+            .OrderBy(point => point.Timestamp)
+            .Select(point => new Point(
+                plot.Left + (Ratio(point.Timestamp, start, end) * plot.Width),
+                plot.Bottom - (Math.Clamp(point.Utilization, 0, 100) / 100 * plot.Height)))
+            .ToArray();
         var geometry = new StreamGeometry();
         using (var geometryContext = geometry.Open())
         {
-            geometryContext.BeginFigure(Map(ordered[0]), false, false);
-            if (ordered.Length > 1)
-            {
-                geometryContext.PolyLineTo(ordered.Skip(1).Select(Map).ToArray(), true, false);
-            }
+            geometryContext.BeginFigure(points[0], isFilled: false, isClosed: false);
+            geometryContext.PolyLineTo(points[1..], isStroked: true, isSmoothJoin: false);
         }
-        geometry.Freeze();
 
-        var pen = new Pen(series.Brush, 2)
+        geometry.Freeze();
+        var pen = new Pen(series.Brush, LineWidth)
         {
             StartLineCap = PenLineCap.Round,
             EndLineCap = PenLineCap.Round,
@@ -164,39 +205,19 @@ public sealed class UsageHistoryChart : FrameworkElement
         };
         pen.Freeze();
         context.DrawGeometry(null, pen, geometry);
-
         if (!showPoints)
         {
             return;
         }
 
-        foreach (var point in ordered)
+        foreach (var point in points)
         {
-            // Swift Charts' symbolSize(14) is an area, which is approximately a
-            // 2.1-point radius. Matching that keeps dense history series from
-            // looking heavier on Windows.
-            context.DrawEllipse(series.Brush, null, Map(point), 2.1, 2.1);
+            context.DrawEllipse(series.Brush, null, point, PointRadius, PointRadius);
         }
     }
 
-    internal static string FormatXAxisLabel(
-        DateTime timestamp,
-        TimeSpan span,
-        CultureInfo? culture = null)
-    {
-        culture ??= CultureInfo.CurrentCulture;
-        if (span <= TimeSpan.FromDays(2))
-        {
-            return timestamp.ToString(culture.DateTimeFormat.ShortTimePattern, culture);
-        }
-
-        // MonthDayPattern preserves the locale's ordering and separators while
-        // avoiding a redundant year on the one- and two-week dashboard ranges.
-        var pattern = culture.DateTimeFormat.MonthDayPattern
-            .Replace("MMMM", "MMM", StringComparison.Ordinal)
-            .Replace("dddd", "ddd", StringComparison.Ordinal);
-        return timestamp.ToString(pattern, culture);
-    }
+    private static double Ratio(DateTimeOffset at, DateTimeOffset start, DateTimeOffset end) =>
+        (at - start) / (end - start);
 
     internal string BuildAutomationSummary(IReadOnlyList<UsageHistoryChartSeries>? series = null)
     {
@@ -206,7 +227,7 @@ public sealed class UsageHistoryChart : FrameworkElement
             .ToArray();
         if (populated.Length == 0)
         {
-            return ResourceString("History.ChartAccessibilityEmpty", "No usage samples.");
+            return ResourceString("L.history_chart_accessibility_empty", "No usage samples.");
         }
 
         var details = populated.Select(item =>
@@ -221,7 +242,7 @@ public sealed class UsageHistoryChart : FrameworkElement
             return string.Format(
                 CultureInfo.CurrentCulture,
                 ResourceString(
-                    "History.ChartAccessibilitySeries",
+                    "L.history_chart_accessibility_series",
                     "{0}: {1} samples, latest {2:0.#}%, range {3:0.#}–{4:0.#}%."),
                 item.Label,
                 values.Length,
@@ -233,7 +254,7 @@ public sealed class UsageHistoryChart : FrameworkElement
         return string.Format(
             CultureInfo.CurrentCulture,
             ResourceString(
-                "History.ChartAccessibilitySummary",
+                "L.history_chart_accessibility_summary",
                 "{0} series. {1}"),
             populated.Length,
             string.Join(" ", details));
@@ -258,14 +279,20 @@ public sealed class UsageHistoryChart : FrameworkElement
     private string ResourceString(string key, string fallback) =>
         TryFindResource(key) as string ?? fallback;
 
-    private static FormattedText Text(string value, double size, Brush brush, double dpi) => new(
+    private static FormattedText Label(string value, Frame frame) => new(
         value,
         CultureInfo.CurrentUICulture,
         System.Windows.FlowDirection.LeftToRight,
-        new Typeface(new FontFamily("Segoe UI Variable Text, Segoe UI"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal),
-        size,
-        brush,
-        dpi);
+        LabelTypeface,
+        LabelFontSize,
+        frame.Text,
+        frame.PixelsPerDip);
+
+    /// <summary>What every drawing step needs. Grid lines are one device pixel wide.</summary>
+    private sealed record Frame(Rect Plot, Brush Grid, Brush Text, double PixelsPerDip)
+    {
+        public double Hairline => 1 / PixelsPerDip;
+    }
 
     private sealed class UsageHistoryChartAutomationPeer(UsageHistoryChart owner)
         : FrameworkElementAutomationPeer(owner)
@@ -281,7 +308,7 @@ public sealed class UsageHistoryChart : FrameworkElement
         {
             var explicitName = base.GetNameCore();
             return string.IsNullOrWhiteSpace(explicitName)
-                ? Chart.ResourceString("History.ChartTitle", "Usage history chart")
+                ? Chart.ResourceString("L.history_chart_title", "Usage history chart")
                 : explicitName;
         }
 

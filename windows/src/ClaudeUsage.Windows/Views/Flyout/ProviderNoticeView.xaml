@@ -1,0 +1,56 @@
+<UserControl x:Class="ClaudeUsage.Windows.Views.Flyout.ProviderNoticeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:ClaudeUsage.Windows.Controls"
+             xmlns:flyout="clr-namespace:ClaudeUsage.Windows.Views.Flyout"
+             x:ClassModifier="internal"
+             Focusable="False">
+    <Grid>
+        <StackPanel x:Name="LoadingView" Margin="0,8" Orientation="Horizontal">
+            <controls:ConnectionSpinner Foreground="{DynamicResource TertiaryTextBrush}" />
+            <TextBlock x:Name="LoadingText"
+                       Margin="8,0,0,0"
+                       VerticalAlignment="Center"
+                       Style="{DynamicResource FlyoutNoticeText}" />
+        </StackPanel>
+
+        <TextBlock x:Name="MessageText" Margin="0,8" Style="{DynamicResource FlyoutNoticeText}" />
+
+        <StackPanel x:Name="ActionView">
+            <TextBlock x:Name="ActionText" Margin="0,0,0,10" Style="{DynamicResource FlyoutNoticeText}" />
+            <Button x:Name="ActionButton" Click="OnButtonClick" Style="{DynamicResource FlyoutActionButton}">
+                <TextBlock x:Name="ActionButtonText"
+                           FontSize="12"
+                           FontWeight="Bold"
+                           Foreground="{Binding Foreground, ElementName=ActionButton}"
+                           LineHeight="15"
+                           LineStackingStrategy="BlockLineHeight" />
+            </Button>
+        </StackPanel>
+
+        <DockPanel x:Name="ErrorView" Margin="0,8">
+            <flyout:FlyoutGlyph Margin="0,0,8,0"
+                                VerticalAlignment="Center"
+                                DockPanel.Dock="Left"
+                                Foreground="{DynamicResource WarningBrush}"
+                                Kind="Warning" />
+            <Button x:Name="ErrorButton"
+                    Margin="8,-2,-6,-2"
+                    VerticalAlignment="Center"
+                    Click="OnButtonClick"
+                    DockPanel.Dock="Right"
+                    Foreground="{DynamicResource SecondaryTextBrush}"
+                    Style="{DynamicResource FlyoutFooterButton}">
+                <TextBlock x:Name="ErrorButtonText"
+                           FontWeight="SemiBold"
+                           Foreground="{Binding Foreground, ElementName=ErrorButton}"
+                           Style="{DynamicResource FlyoutNoticeText}"
+                           TextWrapping="NoWrap" />
+            </Button>
+            <TextBlock x:Name="ErrorText"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource SecondaryTextBrush}"
+                       Style="{DynamicResource FlyoutNoticeText}" />
+        </DockPanel>
+    </Grid>
+</UserControl>

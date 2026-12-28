@@ -1,0 +1,118 @@
+<Window x:Class="ClaudeUsage.Windows.Views.UpdatePromptWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:accessibility="clr-namespace:ClaudeUsage.Windows.Accessibility"
+        Title="ClaudeUsage"
+        Width="440"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource WindowBackgroundBrush}"
+        Foreground="{DynamicResource PrimaryTextBrush}"
+        FontFamily="Segoe UI Variable Text, Segoe UI"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
+    <Window.Resources>
+        <Style x:Key="PromptButton" TargetType="Button">
+            <Setter Property="MinWidth" Value="88" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="14,0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+            <Setter Property="Background" Value="{DynamicResource ControlFaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6" />
+                            <Border x:Name="StateLayer"
+                                    Background="{DynamicResource PrimaryTextBrush}"
+                                    CornerRadius="6"
+                                    Opacity="0" />
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                            <Border x:Name="FocusRing"
+                                    Margin="-3"
+                                    BorderBrush="{DynamicResource PrimaryTextBrush}"
+                                    BorderThickness="1.5"
+                                    CornerRadius="8"
+                                    Visibility="Collapsed" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="StateLayer" Property="Opacity" Value="0.06" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="StateLayer" Property="Opacity" Value="0.12" />
+                            </Trigger>
+                            <Trigger Property="accessibility:KeyboardFocusRing.IsShown" Value="True">
+                                <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="PromptDefaultButton" TargetType="Button" BasedOn="{StaticResource PromptButton}">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="20">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Image x:Name="AppIcon"
+               Width="48"
+               Height="48"
+               Margin="0,0,16,0"
+               VerticalAlignment="Top"
+               RenderOptions.BitmapScalingMode="HighQuality"
+               AutomationProperties.Name="ClaudeUsage" />
+        <StackPanel Grid.Column="1">
+            <TextBlock x:Name="HeadingText"
+                       FontSize="13"
+                       FontWeight="Bold"
+                       TextWrapping="Wrap"
+                       AutomationProperties.HeadingLevel="Level1" />
+            <TextBlock x:Name="DetailText"
+                       Margin="0,6,0,0"
+                       FontSize="11"
+                       LineHeight="16"
+                       Foreground="{DynamicResource SecondaryTextBrush}"
+                       TextWrapping="Wrap" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="1"
+                    Grid.ColumnSpan="2"
+                    Margin="0,18,0,0"
+                    HorizontalAlignment="Right"
+                    Orientation="Horizontal">
+            <Button x:Name="LaterButton"
+                    Style="{StaticResource PromptButton}"
+                    Content="{DynamicResource L.updates_later}"
+                    IsCancel="True"
+                    Click="OnLater" />
+            <Button x:Name="OpenReleaseButton"
+                    Margin="8,0,0,0"
+                    Style="{StaticResource PromptDefaultButton}"
+                    Content="{DynamicResource L.updates_open_release}"
+                    IsDefault="True"
+                    Click="OnOpenRelease" />
+        </StackPanel>
+    </Grid>
+</Window>

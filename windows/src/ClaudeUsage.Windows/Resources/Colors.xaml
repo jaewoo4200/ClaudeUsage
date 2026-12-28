@@ -33,9 +33,5 @@
     <SolidColorBrush x:Key="LoginBorderBrush" Color="#FFE8DED4" />
     <SolidColorBrush x:Key="LoginPrimaryTextBrush" Color="#FF2D2926" />
     <SolidColorBrush x:Key="LoginSecondaryTextBrush" Color="#FF6D625A" />
-    <SolidColorBrush x:Key="LoginNoticeBackgroundBrush" Color="#FFFFF3DA" />
-    <SolidColorBrush x:Key="LoginNoticeBorderBrush" Color="#FFF0C46B" />
-    <SolidColorBrush x:Key="LoginNoticeTextBrush" Color="#FF765116" />
     <SolidColorBrush x:Key="LoginWebSurfaceBrush" Color="White" />
-    <SolidColorBrush x:Key="LoginWebBorderBrush" Color="#FFD8CEC4" />
 </ResourceDictionary>

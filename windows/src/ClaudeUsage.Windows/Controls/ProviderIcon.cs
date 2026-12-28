@@ -6,6 +6,8 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using ClaudeUsage.Core.Models;
+using ClaudeUsage.Windows.Services;
 using Microsoft.Win32;
 using MediaBrushes = System.Windows.Media.Brushes;
 using MediaColor = System.Windows.Media.Color;
@@ -25,12 +27,14 @@ public enum ProviderBrand
 {
     Claude,
     Codex,
+    Gemini,
 }
 
 /// <summary>
 /// Displays the installed desktop application's icon when Windows can resolve it.
 /// A vector Claude/Codex mark is always available, so missing or protected package
-/// paths never leave a letter tile or a broken image behind.
+/// paths never leave a letter tile or a broken image behind. Gemini has no desktop
+/// application, so its mark is bundled (see Resources/GeminiCredits.txt).
 /// </summary>
 public sealed class ProviderIcon : FrameworkElement
 {
@@ -50,6 +54,14 @@ public sealed class ProviderIcon : FrameworkElement
         RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
         Loaded += OnLoaded;
     }
+
+    public static ProviderBrand BrandOf(UsageProvider provider) => provider switch
+    {
+        UsageProvider.Claude => ProviderBrand.Claude,
+        UsageProvider.Codex => ProviderBrand.Codex,
+        UsageProvider.Gemini => ProviderBrand.Gemini,
+        _ => throw new ArgumentOutOfRangeException(nameof(provider), provider, null),
+    };
 
     public ProviderBrand Provider
     {
@@ -78,6 +90,14 @@ public sealed class ProviderIcon : FrameworkElement
             (ActualHeight - size) / 2,
             size,
             size);
+        if (Provider == ProviderBrand.Gemini)
+        {
+            drawingContext.DrawImage(GeminiMark.Value, bounds);
+            return;
+        }
+
+        var edge = ClearEdgeOf(size);
+        bounds.Inflate(-edge, -edge);
         if (_installedIcon is not null)
         {
             drawingContext.DrawImage(_installedIcon, bounds);
@@ -94,11 +114,27 @@ public sealed class ProviderIcon : FrameworkElement
         }
     }
 
+    /// <summary>
+    /// The clear edge of an application icon on macOS, which Windows icons do not have. Measured in
+    /// the macOS pictures: it is no fixed share, because each size has its own drawing of the icon.
+    /// </summary>
+    private static double ClearEdgeOf(double size) => size switch
+    {
+        20 => 1.5,
+        28 => 2.5,
+        _ => size / 18,
+    };
+
     private async void OnLoaded(object sender, RoutedEventArgs e) => await LoadInstalledIconAsync();
 
     private async Task LoadInstalledIconAsync()
     {
         var requestedProvider = Provider;
+        if (requestedProvider == ProviderBrand.Gemini)
+        {
+            return;
+        }
+
         try
         {
             var icon = await ProviderBrandIconLoader.LoadAsync(requestedProvider).ConfigureAwait(true);
@@ -197,6 +233,23 @@ public sealed class ProviderIcon : FrameworkElement
             new WpfPoint(bounds.Left + (bounds.Width * 0.70), bounds.Top + (bounds.Height * 0.61)));
     }
 
+    private static readonly Lazy<ImageSource> GeminiMark = new(LoadGeminiMark);
+
+    private static ImageSource LoadGeminiMark()
+    {
+        // Large enough for a 36 point icon at 300% scaling.
+        const int DecodedSize = 128;
+        var image = new BitmapImage();
+        image.BeginInit();
+        image.UriSource = new Uri(
+            "pack://application:,,,/ClaudeUsage.Windows;component/Resources/GeminiIcon.png");
+        image.DecodePixelWidth = DecodedSize;
+        image.CacheOption = BitmapCacheOption.OnLoad;
+        image.EndInit();
+        image.Freeze();
+        return image;
+    }
+
     private static readonly MediaLinearGradientBrush ClaudeGradient = Freeze(new MediaLinearGradientBrush(
         MediaColor.FromRgb(244, 113, 75),
         MediaColor.FromRgb(219, 83, 57),
@@ -228,7 +281,18 @@ public sealed class ProviderIcon : FrameworkElement
 
 internal static class ProviderBrandIconLoader
 {
+    private const string ClaudePackageFamily = "Claude_pzs8sxrjxfjjc";
+
+    /// <summary>The largest picture in a program file. A 36 point icon needs 108 pixels at 300%.</summary>
+    private const int ProgramIconSize = 256;
+
     private static readonly ConcurrentDictionary<ProviderBrand, Lazy<Task<ImageSource?>>> Cache = new();
+
+    /// <summary>
+    /// Windows prepares its icons during the first request and answers requests that arrive
+    /// meanwhile with nothing, so there is only one at a time.
+    /// </summary>
+    private static readonly Lock ShellGate = new();
 
     public static Task<ImageSource?> LoadAsync(ProviderBrand provider) =>
         Cache.GetOrAdd(
@@ -246,9 +310,15 @@ internal static class ProviderBrandIconLoader
                 continue;
             }
 
-            var icon = ExtractShellIcon(path);
-            if (icon is not null
-                && (provider != ProviderBrand.Codex || HasCodexBrandPalette(icon)))
+            // The rule for Codex is made for the small picture. The large ChatGPT mark has a faint
+            // blue glow that would pass for the Codex colours.
+            if (provider == ProviderBrand.Codex
+                && (ExtractShellIcon(path) is not { } small || !HasCodexBrandPalette(small)))
+            {
+                continue;
+            }
+
+            if (ExtractIcon(path) is { } icon)
             {
                 return icon;
             }
@@ -306,6 +376,12 @@ internal static class ProviderBrandIconLoader
         return opaquePixels > 0 && codexBluePixels * 50 >= opaquePixels;
     }
 
+    /// <summary>"Claude Code" and "ClaudeUsage" are other programs, so Claude needs its exact name.</summary>
+    internal static bool IsShortcutOf(ProviderBrand provider, string name) => provider == ProviderBrand.Claude
+        ? name.Equals("Claude", StringComparison.OrdinalIgnoreCase)
+        : name.Contains("codex", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("chatgpt", StringComparison.OrdinalIgnoreCase);
+
     private static IEnumerable<string> CandidatePaths(ProviderBrand provider)
     {
         var paths = new List<string>();
@@ -323,6 +399,10 @@ internal static class ProviderBrandIconLoader
             Add(paths, Path.Combine(local, "AnthropicClaude", "Claude.exe"));
             Add(paths, Path.Combine(local, "Claude", "Claude.exe"));
             Add(paths, Path.Combine(roaming, "Claude", "Claude.exe"));
+            if (DesktopAppPackage.FindInstallPath(ClaudePackageFamily) is { } package)
+            {
+                Add(paths, Path.Combine(package, "app", "Claude.exe"));
+            }
         }
         else
         {
@@ -365,9 +445,6 @@ internal static class ProviderBrandIconLoader
 
     private static void AddStartMenuShortcuts(ICollection<string> paths, ProviderBrand provider)
     {
-        var names = provider == ProviderBrand.Claude
-            ? new[] { "claude" }
-            : new[] { "codex", "chatgpt" };
         var roots = new[]
         {
             Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
@@ -380,8 +457,7 @@ internal static class ProviderBrandIconLoader
             {
                 foreach (var shortcut in Directory.EnumerateFiles(root, "*.lnk", SearchOption.AllDirectories))
                 {
-                    var fileName = Path.GetFileNameWithoutExtension(shortcut);
-                    if (names.Any(name => fileName.Contains(name, StringComparison.OrdinalIgnoreCase)))
+                    if (IsShortcutOf(provider, Path.GetFileNameWithoutExtension(shortcut)))
                     {
                         Add(paths, shortcut);
                     }
@@ -407,7 +483,11 @@ internal static class ProviderBrandIconLoader
                 {
                     try
                     {
-                        Add(paths, process.MainModule?.FileName);
+                        var path = process.MainModule?.FileName;
+                        if (provider != ProviderBrand.Claude || IsDesktopApplication(path))
+                        {
+                            Add(paths, path);
+                        }
                     }
                     catch (Exception exception) when (
                         exception is InvalidOperationException
@@ -421,32 +501,56 @@ internal static class ProviderBrandIconLoader
         }
     }
 
-    private static ImageSource? ExtractShellIcon(string path)
+    /// <summary>
+    /// Whether a program is the Claude desktop app. Claude Code runs under the same process name
+    /// with an icon of its own, but without the web archive that every Electron app has.
+    /// </summary>
+    internal static bool IsDesktopApplication(string? path) =>
+        Path.GetDirectoryName(path) is { Length: > 0 } folder
+        && File.Exists(Path.Combine(folder, "resources", "app.asar"));
+
+    /// <summary>The icon inside a program, or the smaller one that the shell shows for other files.</summary>
+    internal static BitmapSource? ExtractIcon(string path) => ExtractProgramIcon(path) ?? ExtractShellIcon(path);
+
+    private static BitmapSource? ExtractProgramIcon(string path)
+    {
+        var icons = new IntPtr[1];
+        var count = PrivateExtractIcons(path, 0, ProgramIconSize, ProgramIconSize, icons, null, 1, 0);
+        return count == 1 && icons[0] != IntPtr.Zero
+            ? TakePicture(icons[0], BitmapSizeOptions.FromEmptyOptions())
+            : null;
+    }
+
+    internal static BitmapSource? ExtractShellIcon(string path)
     {
         var info = new ShellFileInfo();
-        var result = SHGetFileInfo(
-            path,
-            0,
-            ref info,
-            (uint)Marshal.SizeOf<ShellFileInfo>(),
-            ShellIcon | LargeIcon);
-        if (result == IntPtr.Zero || info.IconHandle == IntPtr.Zero)
+        IntPtr result;
+        lock (ShellGate)
         {
-            return null;
+            result = SHGetFileInfo(
+                path,
+                0,
+                ref info,
+                (uint)Marshal.SizeOf<ShellFileInfo>(),
+                ShellIcon | LargeIcon);
         }
 
+        return result != IntPtr.Zero && info.IconHandle != IntPtr.Zero
+            ? TakePicture(info.IconHandle, BitmapSizeOptions.FromWidthAndHeight(64, 64))
+            : null;
+    }
+
+    private static BitmapSource TakePicture(IntPtr icon, BitmapSizeOptions size)
+    {
         try
         {
-            var source = Imaging.CreateBitmapSourceFromHIcon(
-                info.IconHandle,
-                Int32Rect.Empty,
-                BitmapSizeOptions.FromWidthAndHeight(64, 64));
+            var source = Imaging.CreateBitmapSourceFromHIcon(icon, Int32Rect.Empty, size);
             source.Freeze();
             return source;
         }
         finally
         {
-            _ = DestroyIcon(info.IconHandle);
+            _ = DestroyIcon(icon);
         }
     }
 
@@ -481,6 +585,17 @@ internal static class ProviderBrandIconLoader
         uint fileAttributes,
         ref ShellFileInfo fileInfo,
         uint fileInfoSize,
+        uint flags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "PrivateExtractIconsW")]
+    private static extern uint PrivateExtractIcons(
+        string path,
+        int firstIcon,
+        int width,
+        int height,
+        [Out] IntPtr[] icons,
+        [Out] uint[]? iconIds,
+        uint iconCount,
         uint flags);
 
     [DllImport("user32.dll")]

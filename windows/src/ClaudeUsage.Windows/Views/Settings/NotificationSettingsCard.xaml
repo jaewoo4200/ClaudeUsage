@@ -1,0 +1,172 @@
+<UserControl x:Class="ClaudeUsage.Windows.Views.Settings.NotificationSettingsCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:accessibility="clr-namespace:ClaudeUsage.Windows.Accessibility"
+             xmlns:controls="clr-namespace:ClaudeUsage.Windows.Controls"
+             xmlns:tokens="clr-namespace:ClaudeUsage.Windows.Controls.Tokens"
+             Focusable="False">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="SettingsStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="AlertLabel" TargetType="TextBlock" BasedOn="{StaticResource SettingsText}">
+                <Setter Property="Margin" Value="0,0,8,0" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+            <Style x:Key="ButtonLabel" TargetType="TextBlock" BasedOn="{StaticResource SettingsControlText}">
+                <Setter Property="Margin" Value="8,0,0,0" />
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <Border Style="{StaticResource SettingsCard}">
+        <StackPanel Margin="12">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Style="{StaticResource AlertLabel}" Text="{DynamicResource L.notifications_usage}" />
+                <controls:SettingsSwitch x:Name="UsageAlertsSwitch"
+                                         AutomationProperties.Name="{DynamicResource L.notifications_usage}"
+                                         IsChecked="{Binding Settings.UsageAlertsEnabled}"
+                                         Style="{StaticResource RegularSwitch}" />
+            </StackPanel>
+            <StackPanel Margin="0,12,0,0" Orientation="Horizontal">
+                <TextBlock Style="{StaticResource AlertLabel}" Text="{DynamicResource L.notifications_reset}" />
+                <controls:SettingsSwitch x:Name="ResetAlertsSwitch"
+                                         AutomationProperties.Name="{DynamicResource L.notifications_reset}"
+                                         IsChecked="{Binding Settings.ResetAlertsEnabled}"
+                                         Style="{StaticResource RegularSwitch}" />
+            </StackPanel>
+            <StackPanel Margin="0,12,0,0" Orientation="Horizontal">
+                <TextBlock Style="{StaticResource AlertLabel}" Text="{DynamicResource L.notifications_connection}" />
+                <controls:SettingsSwitch x:Name="ConnectionAlertsSwitch"
+                                         AutomationProperties.Name="{DynamicResource L.notifications_connection}"
+                                         IsChecked="{Binding Settings.ConnectionAlertsEnabled}"
+                                         Style="{StaticResource RegularSwitch}" />
+            </StackPanel>
+
+            <Grid Margin="0,12,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="PermissionText"
+                           accessibility:LiveRegionBehavior.AnnounceOnTextChanged="True"
+                           AutomationProperties.LiveSetting="Polite"
+                           tokens:WholeWordText.Text="{Binding Notifications.PermissionText}"
+                           Style="{StaticResource SettingsMessage}" />
+                <!-- The spinner is taller than the text and must not push the buttons down. -->
+                <controls:ConnectionSpinner x:Name="NotificationSpinner"
+                                            Grid.Column="1"
+                                            Margin="8,-1"
+                                            VerticalAlignment="Top"
+                                            Foreground="{DynamicResource SecondaryTextBrush}"
+                                            Visibility="{Binding Notifications.IsBusy, Converter={StaticResource VisibleWhenTrue}}" />
+            </Grid>
+
+            <WrapPanel Margin="0,8,0,0">
+                <Button x:Name="RequestPermissionButton"
+                        Margin="0,4,8,0"
+                        AutomationProperties.Name="{DynamicResource L.notifications_request}"
+                        Click="OnRequestPermission"
+                        IsEnabled="{Binding CanRequestPermission}"
+                        Style="{StaticResource SettingsPushButton}"
+                        Visibility="{Binding Notifications.ShowsRequestButton, Converter={StaticResource VisibleWhenTrue}}">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Data="M 2,9 H 10 M 2.6,9 C 3.4,8 3.2,6.6 3.2,5.2 A 2.8,2.8 0 0 1 8.8,5.2 C 8.8,6.6 8.6,8 9.4,9 M 5,10.8 A 1.1,1.1 0 0 0 7,10.8"
+                              StrokeThickness="1.2"
+                              Style="{StaticResource SettingsActionIcon}" />
+                        <TextBlock Style="{StaticResource ButtonLabel}" Text="{DynamicResource L.notifications_request}" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="SendTestButton"
+                        Margin="0,4,0,0"
+                        AutomationProperties.Name="{DynamicResource L.notifications_test}"
+                        Click="OnSendTest"
+                        IsEnabled="{Binding Notifications.CanSendTest}"
+                        Style="{StaticResource SettingsPushButton}">
+                    <StackPanel Orientation="Horizontal">
+                        <!-- The bell with a badge at its upper right. -->
+                        <Path Data="M 2,9 H 10 M 2.6,9 C 3.4,8 3.2,6.6 3.2,5.2 A 2.8,2.8 0 0 1 6.2,2.4 M 8.9,6 C 8.9,7 8.8,8.2 9.4,9 M 5,10.8 A 1.1,1.1 0 0 0 7,10.8 M 8.2,3 A 0.9,0.9 0 1 1 10,3 A 0.9,0.9 0 1 1 8.2,3 Z M 8.8,3 H 9.4"
+                              StrokeThickness="1.2"
+                              Style="{StaticResource SettingsActionIcon}" />
+                        <TextBlock Style="{StaticResource ButtonLabel}" Text="{DynamicResource L.notifications_test}" />
+                    </StackPanel>
+                </Button>
+            </WrapPanel>
+            <Button x:Name="OpenNotificationSettingsButton"
+                    Margin="0,12,0,0"
+                    AutomationProperties.Name="{DynamicResource L.notifications_open_settings}"
+                    Click="OnOpenNotificationSettings"
+                    Style="{StaticResource SettingsPushButton}">
+                <TextBlock Style="{StaticResource SettingsControlText}" Text="{DynamicResource L.notifications_open_settings}" />
+            </Button>
+            <TextBlock x:Name="NotificationErrorText"
+                       Margin="0,12,0,0"
+                       accessibility:LiveRegionBehavior.AnnounceOnTextChanged="True"
+                       AutomationProperties.LiveSetting="Assertive"
+                       Foreground="{DynamicResource WarningBrush}"
+                       tokens:WholeWordText.Text="{Binding Notifications.ErrorMessage}"
+                       Style="{StaticResource SettingsMessage}" />
+            <TextBlock x:Name="NotificationTestText"
+                       Margin="0,12,0,0"
+                       accessibility:LiveRegionBehavior.AnnounceOnTextChanged="True"
+                       AutomationProperties.LiveSetting="Polite"
+                       tokens:WholeWordText.Text="{Binding Notifications.TestMessage}"
+                       Style="{StaticResource SettingsMessage}" />
+
+            <Border Margin="0,12" Style="{StaticResource SettingsDivider}" />
+
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Style="{StaticResource AlertLabel}" Text="{DynamicResource L.updates_automatic}" />
+                <controls:SettingsSwitch x:Name="AutomaticUpdatesSwitch"
+                                         AutomationProperties.Name="{DynamicResource L.updates_automatic}"
+                                         IsChecked="{Binding Settings.AutomaticUpdateChecks}"
+                                         Style="{StaticResource RegularSwitch}" />
+            </StackPanel>
+            <Grid Margin="0,12,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <controls:ConnectionSpinner x:Name="UpdateSpinner"
+                                            Margin="0,0,8,0"
+                                            Foreground="{DynamicResource SecondaryTextBrush}"
+                                            Visibility="{Binding Updates.IsChecking, Converter={StaticResource VisibleWhenTrue}}" />
+                <TextBlock x:Name="UpdateStatusText"
+                           Grid.Column="1"
+                           VerticalAlignment="Center"
+                           accessibility:LiveRegionBehavior.AnnounceOnTextChanged="True"
+                           AutomationProperties.LiveSetting="Polite"
+                           tokens:WholeWordText.Text="{Binding Updates.StatusText}"
+                           Style="{StaticResource SettingsMessage}" />
+                <Button x:Name="CheckForUpdatesButton"
+                        Grid.Column="2"
+                        Margin="8,0,0,0"
+                        AutomationProperties.Name="{DynamicResource L.updates_check}"
+                        Click="OnCheckForUpdates"
+                        IsEnabled="{Binding CanCheckForUpdates}"
+                        Style="{StaticResource SettingsPushButton}">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Data="M 1,6 A 5,5 0 1 1 11,6 A 5,5 0 1 1 1,6 M 6,3.4 V 8.2 M 4,6.4 L 6,8.4 L 8,6.4"
+                              StrokeThickness="1.2"
+                              Style="{StaticResource SettingsActionIcon}" />
+                        <TextBlock Style="{StaticResource ButtonLabel}" Text="{DynamicResource L.updates_check}" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+            <Button x:Name="AvailableUpdateButton"
+                    Margin="0,12,0,0"
+                    AutomationProperties.Name="{Binding Updates.AvailableText}"
+                    Click="OnPresentUpdate"
+                    Visibility="{Binding HasAvailableUpdate, Converter={StaticResource VisibleWhenTrue}}"
+                    Style="{StaticResource SettingsPushButton}">
+                <StackPanel Orientation="Horizontal">
+                    <Path Data="M 1.5,3.6 L 6,1.4 L 10.5,3.6 V 8.6 L 6,10.8 L 1.5,8.6 Z M 1.5,3.6 L 6,5.8 L 10.5,3.6 M 6,5.8 V 10.8"
+                          StrokeThickness="1.2"
+                          Style="{StaticResource SettingsActionIcon}" />
+                    <TextBlock Style="{StaticResource ButtonLabel}" Text="{Binding Updates.AvailableText}" />
+                </StackPanel>
+            </Button>
+        </StackPanel>
+    </Border>
+</UserControl>

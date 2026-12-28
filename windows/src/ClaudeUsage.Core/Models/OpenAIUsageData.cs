@@ -102,8 +102,23 @@ public sealed class OpenAITokenActivity
     public long? TokensOn(DateOnly date)
     {
         var key = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        return DailyBuckets.FirstOrDefault(bucket => bucket.StartDate == key)?.Tokens;
+        return DailyBuckets
+            .FirstOrDefault(bucket => bucket.StartDate == key && bucket.Tokens >= 0)
+            ?.Tokens;
     }
+
+    /// <summary>The newest valid server bucket dated before <paramref name="date"/>.</summary>
+    public OpenAITokenDailyBucket? LatestBucketBefore(DateOnly date) =>
+        DailyBuckets
+            .Where(bucket => bucket.Tokens >= 0
+                             && DateOnly.TryParseExact(
+                                 bucket.StartDate,
+                                 "yyyy-MM-dd",
+                                 CultureInfo.InvariantCulture,
+                                 DateTimeStyles.None,
+                                 out var day)
+                             && day < date)
+            .MaxBy(bucket => bucket.StartDate, StringComparer.Ordinal);
 }
 
 public sealed record OpenAIRateLimitResetCredit(
@@ -179,7 +194,7 @@ public sealed class OpenAIUsageData
 
     public string PlanDisplayName => PlanType?.ToLowerInvariant() switch
     {
-        null or "" => "-",
+        null or "" => "—",
         "free" => "Free",
         "go" => "Go",
         "plus" => "Plus",
@@ -221,7 +236,7 @@ public sealed class OpenAIUsageData
                 usedIds);
 
             foreach (var entry in AdditionalRateLimits
-                         .OrderBy(DisplayName, StringComparer.OrdinalIgnoreCase)
+                         .OrderBy(DisplayName, StringComparer.Create(CultureInfo.CurrentCulture, ignoreCase: true))
                          .ThenBy(entry => entry.MeteredFeature, StringComparer.Ordinal)
                          .ThenBy(entry => entry.LimitName, StringComparer.Ordinal))
             {

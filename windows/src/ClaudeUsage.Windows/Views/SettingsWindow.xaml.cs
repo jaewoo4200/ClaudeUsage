@@ -1,81 +1,44 @@
 using System.Windows;
-using ClaudeUsage.Windows.Resources.Themes;
+using System.Windows.Input;
+using ClaudeUsage.Windows.Controls;
+using ClaudeUsage.Windows.Controls.Gauges;
+using ClaudeUsage.Windows.Services;
 using ClaudeUsage.Windows.ViewModels;
-using WpfMessageBox = System.Windows.MessageBox;
 
 namespace ClaudeUsage.Windows.Views;
 
+/// <summary>
+/// The settings window: the macOS page and one more card for what only Windows has. Every control
+/// writes into the shared settings, so the tray and the widgets follow at once.
+/// </summary>
 public partial class SettingsWindow : Window
 {
-    public SettingsWindow(SettingsViewModel viewModel)
+    public SettingsWindow(SurfaceContext context, SettingsWindowServices services)
     {
-        ArgumentNullException.ThrowIfNull(viewModel);
-        ThemeResourceManager.Initialize(viewModel.Settings);
+        ViewModel = new SettingsViewModel(context, services);
         InitializeComponent();
-        ViewModel = viewModel;
-        DataContext = viewModel;
+        DesignScope.FollowAppTheme(this);
+        WindowCaption.FollowAppTheme(this);
+        DataContext = ViewModel;
+        AccountList.ShowGemini(new GeminiStatusContext(context.Store, context.GeminiConnection, context.Actions));
+
+        // The permission can change in the Windows settings while this window is in the background.
+        Loaded += OnShown;
+        Activated += OnShown;
+        Closed += (_, _) => ViewModel.Dispose();
     }
 
     public SettingsViewModel ViewModel { get; }
 
-    public event EventHandler? ClearHistoryRequested;
-
-    public event EventHandler? OpenHistoryRequested;
-
-    public event EventHandler? ClaudeLoginRequested;
-
-    public event EventHandler? ClaudeLogoutRequested;
-
-    public event EventHandler? OpenCodexUsageRequested;
-
-    private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
-
-    private void OnClaudeLoginClick(object sender, RoutedEventArgs e) =>
-        ClaudeLoginRequested?.Invoke(this, EventArgs.Empty);
-
-    private void OnClaudeLogoutClick(object sender, RoutedEventArgs e)
-    {
-        var result = WpfMessageBox.Show(
-            this,
-            Text("Settings.ClaudeLogoutConfirmMessage", "Only the saved Claude session is deleted."),
-            Text("Settings.ClaudeLogoutConfirmTitle", "Disconnect Claude?"),
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning);
-        if (result == MessageBoxResult.Yes)
-        {
-            ClaudeLogoutRequested?.Invoke(this, EventArgs.Empty);
-        }
-    }
-
-    private void OnClearHistoryClick(object sender, RoutedEventArgs e)
-    {
-        var result = WpfMessageBox.Show(
-            this,
-            Text("Settings.ClearHistoryConfirmMessage", "Only ClaudeUsage local history is deleted."),
-            Text("Settings.ClearHistoryConfirmTitle", "Clear usage history?"),
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning);
-        if (result == MessageBoxResult.Yes)
-        {
-            ClearHistoryRequested?.Invoke(this, EventArgs.Empty);
-        }
-    }
-
-    private void OnOpenHistoryClick(object sender, RoutedEventArgs e) =>
-        OpenHistoryRequested?.Invoke(this, EventArgs.Empty);
-
-    private void OnOpenCodexUsageClick(object sender, RoutedEventArgs e) =>
-        OpenCodexUsageRequested?.Invoke(this, EventArgs.Empty);
+    private async void OnShown(object? sender, EventArgs e) =>
+        await ViewModel.Notifications.Notifications.RefreshAuthorizationAsync();
 
     private void OnPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (e.Key == System.Windows.Input.Key.Escape)
+        if (e.Key == Key.Escape)
         {
             Close();
             e.Handled = true;
         }
     }
-
-    private static string Text(string key, string fallback) =>
-        ThemeResourceManager.GetString(key, fallback);
 }

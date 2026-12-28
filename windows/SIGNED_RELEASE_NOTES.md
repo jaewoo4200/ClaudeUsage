@@ -8,6 +8,7 @@ HTTPS App Installer update manifest, SHA-256 checksums, and an SPDX 2.3 SBOM.
 Verify the downloaded artifact against its `.sha256` sidecar or
 `SHA256SUMS.txt` before installation.
 
-Claude sign-in requires Microsoft Edge WebView2 Evergreen Runtime. Claude quota
-retrieval depends on an undocumented `claude.ai` endpoint that may change, and
-`win-arm64` is not currently published.
+The app's Claude and Gemini sign-in windows need Microsoft Edge WebView2
+Evergreen Runtime. Claude and Gemini usage depend on undocumented web endpoints
+of `claude.ai` and `gemini.google.com` that may change, and `win-arm64` is not
+currently published.

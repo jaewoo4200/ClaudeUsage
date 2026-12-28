@@ -6,12 +6,14 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
+using Size = System.Windows.Size;
 
 namespace ClaudeUsage.Windows.Services;
 
 /// <summary>
 /// Applies a preferred Mac-parity size when it fits, then constrains the
 /// window to the current monitor's work area at its current per-monitor DPI.
+/// A size the user chose replaces the preferred one.
 /// </summary>
 public static class WindowWorkAreaSizingBehavior
 {
@@ -160,16 +162,20 @@ public static class WindowWorkAreaSizingBehavior
     {
         private const int WmEnterSizeMove = 0x0231;
         private const int WmExitSizeMove = 0x0232;
+        private const int WmDpiChanged = 0x02E0;
         private const uint SwpNoSize = 0x0001;
         private const uint SwpNoZOrder = 0x0004;
         private const uint SwpNoActivate = 0x0010;
+
+        /// <summary>Rounding to whole pixels at another scaling is not a new size.</summary>
+        private const double SizeTolerance = 2;
 
         private readonly Window _window = window;
         private HwndSource? _source;
         private bool _attached;
         private bool _applyQueued;
-        private bool _restorePreferredRequested;
-        private bool _hasApplied;
+        private Size? _appliedSize;
+        private bool _keepsUserSize;
         private bool _clientSizeReleased;
         private bool _isApplying;
         private bool _isInNativeMoveSize;
@@ -196,7 +202,7 @@ public static class WindowWorkAreaSizingBehavior
             if (handle != IntPtr.Zero)
             {
                 AttachWindowHook(handle);
-                QueueApply(restorePreferred: true);
+                QueueApply();
             }
         }
 
@@ -227,23 +233,20 @@ public static class WindowWorkAreaSizingBehavior
         private void OnSourceInitialized(object? sender, EventArgs e)
         {
             AttachWindowHook(new WindowInteropHelper(_window).Handle);
-            QueueApply(restorePreferred: true);
+            QueueApply();
         }
 
-        private void OnLoaded(object sender, RoutedEventArgs e) =>
-            QueueApply(restorePreferred: !_hasApplied);
+        private void OnLoaded(object sender, RoutedEventArgs e) => QueueApply();
 
-        private void OnContentRendered(object? sender, EventArgs e) =>
-            QueueApply(restorePreferred: !_hasApplied);
+        private void OnContentRendered(object? sender, EventArgs e) => QueueApply();
 
-        private void OnDpiChanged(object sender, System.Windows.DpiChangedEventArgs e) =>
-            QueueApply(restorePreferred: true);
+        private void OnDpiChanged(object sender, System.Windows.DpiChangedEventArgs e) => QueueApply();
 
         private void OnLocationChanged(object? sender, EventArgs e)
         {
             if (!_isInNativeMoveSize)
             {
-                QueueApply(restorePreferred: false);
+                QueueApply();
             }
         }
 
@@ -251,18 +254,17 @@ public static class WindowWorkAreaSizingBehavior
         {
             if (_window.WindowState == WindowState.Normal)
             {
-                QueueApply(restorePreferred: false);
+                QueueApply();
             }
         }
 
-        private void OnDisplaySettingsChanged(object? sender, EventArgs e) =>
-            QueueApply(restorePreferred: true);
+        private void OnDisplaySettingsChanged(object? sender, EventArgs e) => QueueApply();
 
         private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
         {
             if (e.Category is UserPreferenceCategory.Desktop or UserPreferenceCategory.General)
             {
-                QueueApply(restorePreferred: true);
+                QueueApply();
             }
         }
 
@@ -293,14 +295,19 @@ public static class WindowWorkAreaSizingBehavior
                     break;
                 case WmExitSizeMove:
                     _isInNativeMoveSize = false;
-                    QueueApply(restorePreferred: false);
+                    QueueApply();
+                    break;
+                case WmDpiChanged:
+                    // The window gets its size for the new scaling after this hook.
+                    _keepsUserSize |= HasUserSize();
+                    _ = _window.Dispatcher.BeginInvoke(AcceptScaledSize, DispatcherPriority.Send);
                     break;
             }
 
             return IntPtr.Zero;
         }
 
-        private void QueueApply(bool restorePreferred)
+        private void QueueApply()
         {
             if (!_attached
                 || _window.Dispatcher.HasShutdownStarted
@@ -311,13 +318,10 @@ public static class WindowWorkAreaSizingBehavior
 
             if (!_window.Dispatcher.CheckAccess())
             {
-                _ = _window.Dispatcher.BeginInvoke(
-                    () => QueueApply(restorePreferred),
-                    DispatcherPriority.Background);
+                _ = _window.Dispatcher.BeginInvoke(QueueApply, DispatcherPriority.Background);
                 return;
             }
 
-            _restorePreferredRequested |= restorePreferred;
             if (_isInNativeMoveSize || _applyQueued)
             {
                 return;
@@ -327,18 +331,14 @@ public static class WindowWorkAreaSizingBehavior
             _ = _window.Dispatcher.BeginInvoke(() =>
             {
                 _applyQueued = false;
-                if (_isInNativeMoveSize)
+                if (!_isInNativeMoveSize)
                 {
-                    return;
+                    Apply();
                 }
-
-                var shouldRestorePreferred = _restorePreferredRequested;
-                _restorePreferredRequested = false;
-                Apply(shouldRestorePreferred);
             }, DispatcherPriority.Loaded);
         }
 
-        private void Apply(bool restorePreferred)
+        private void Apply()
         {
             if (_isApplying || !_attached || _window.WindowState == WindowState.Minimized)
             {
@@ -388,6 +388,7 @@ public static class WindowWorkAreaSizingBehavior
                     usesClientSize,
                     GetPhysicalMarginPixels(_window)));
 
+                _keepsUserSize |= HasUserSize();
                 _window.SizeToContent = SizeToContent.Manual;
                 if (usesClientSize && !_clientSizeReleased && _window.Content is FrameworkElement content)
                 {
@@ -405,15 +406,10 @@ public static class WindowWorkAreaSizingBehavior
                 _window.MinWidth = result.MinimumOuterWidth;
                 _window.MinHeight = result.MinimumOuterHeight;
 
-                var width = restorePreferred || !_hasApplied
-                    ? result.TargetOuterWidth
-                    : Math.Clamp(CurrentWidth(), result.MinimumOuterWidth, result.AvailableOuterWidth);
-                var height = restorePreferred || !_hasApplied
-                    ? result.TargetOuterHeight
-                    : Math.Clamp(CurrentHeight(), result.MinimumOuterHeight, result.AvailableOuterHeight);
-                _window.Width = width;
-                _window.Height = height;
-                _hasApplied = true;
+                if (_appliedSize is null || _window.WindowState == WindowState.Normal)
+                {
+                    ApplySize(result);
+                }
 
                 if (_window.WindowState == WindowState.Normal)
                 {
@@ -423,6 +419,37 @@ public static class WindowWorkAreaSizingBehavior
             finally
             {
                 _isApplying = false;
+            }
+        }
+
+        private void ApplySize(WindowWorkAreaSizingResult result)
+        {
+            var width = _keepsUserSize
+                ? Math.Clamp(CurrentWidth(), result.MinimumOuterWidth, result.AvailableOuterWidth)
+                : result.TargetOuterWidth;
+            var height = _keepsUserSize
+                ? Math.Clamp(CurrentHeight(), result.MinimumOuterHeight, result.AvailableOuterHeight)
+                : result.TargetOuterHeight;
+            _window.Width = width;
+            _window.Height = height;
+            _appliedSize = new Size(width, height);
+        }
+
+        /// <summary>The user dragged an edge or snapped the window when it lost the size it got here.</summary>
+        private bool HasUserSize() =>
+            _appliedSize is { } applied
+            && _window.WindowState == WindowState.Normal
+            && (Math.Abs(CurrentWidth() - applied.Width) > SizeTolerance
+                || Math.Abs(CurrentHeight() - applied.Height) > SizeTolerance);
+
+        /// <summary>
+        /// Windows shortens a window that is too large at a new scaling. That is no choice of the user.
+        /// </summary>
+        private void AcceptScaledSize()
+        {
+            if (_appliedSize is not null && _window.WindowState == WindowState.Normal)
+            {
+                _appliedSize = new Size(CurrentWidth(), CurrentHeight());
             }
         }
 

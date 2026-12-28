@@ -119,7 +119,7 @@ The three-row Halo gauge icon comes from [@jwoo5377](https://github.com/jwoo5377
   <img src="docs/assets/releases/1.7.0/settings-notifications-en.png" width="420" alt="Notification permission and test controls">
 </p>
 
-> These are real app views rendered with demo data, without personal accounts, conversation content, or credentials. These macOS updates are separate from the Windows alpha.
+> These are real app views rendered with demo data, without personal accounts, conversation content, or credentials.
 
 ### Menu bar label
 
@@ -279,7 +279,7 @@ New `pet_...` IDs are resolved only when Codex's local migration map points to a
 
 This Mac integration also prioritizes named Codex quotas and the active Claude organization, honors `CLAUDE_CONFIG_DIR/projects`, and counts the maximum cumulative token usage per streaming Claude message rather than summing repeated snapshots. Local Claude tokens still cover this Mac's available Claude Code logs, not other computers.
 
-Windows porting and runtime checks on the 5600H MiniPC are deferred. These macOS additions are not yet included in the Windows alpha. See [integration evidence and release gates](docs/release-integration-review.md).
+The Windows app 1.8.2 has the same features. See [Windows 11 x64](#-windows-11-x64) for the differences from macOS.
 
 ## 🔒 Is it safe? Keychain explained
 
@@ -396,31 +396,45 @@ When the dialog appears:
 
 > With code signing (Apple Developer ID, $99/year) this dialog wouldn't appear at all. Since this is a free open-source app, the dialog is part of macOS's standard process.
 
-## 🪟 Windows 11 x64 alpha
+## 🪟 Windows 11 x64
 
-Alongside the stable macOS release, `windows/` contains a **Windows 11 x64 developer alpha**. It is a .NET 10 WPF notification-area app that refreshes Claude and Codex independently and presents them in one flyout or floating widgets. It includes stacked, horizontal, paged, and separate layouts; three themes; Korean and English; nine companions; and optional 14-day local history.
+`windows/` contains the **Windows app 1.8.2**, with the same features as macOS 1.8.2. It is a .NET 10 WPF notification-area app that refreshes Claude, Codex, and Gemini independently and presents them in one flyout or floating widgets. It includes stacked, horizontal, paged, and separate layouts; six themes; Korean and English; nine built-in companions and Codex Pet; the Claude weekly breakdown; notifications; update checks; today's token details and cost estimate; and optional 14-day local history. As on macOS, Gemini is off by default.
 
-> The Windows build is currently an **unsigned, self-contained ZIP**. The .NET runtime is bundled, but Claude sign-in requires the Microsoft Edge WebView2 Evergreen Runtime. Only Windows 11 x64 is in the tested release scope; there is no signed installer/MSIX or `win-arm64` release yet.
+It differs from macOS in these points:
 
-### Install the Windows alpha
+- One number icon per visible service in the notification area instead of a menu bar label.
+- Sessions of Chrome, Edge, and Brave cannot be read because of Windows App-Bound Encryption, and the app does not try to. Sign in through the app's own window, take over a Firefox session after consent, or enter the session by hand.
+- Windows fonts, and bundled service icons when no Claude or Codex desktop app icon is found.
+- Windows notifications, and **Start with Windows** instead of a macOS login item.
 
-1. If a Windows prerelease on [GitHub Releases](https://github.com/jaewoo4200/ClaudeUsage/releases) includes `ClaudeUsage-Windows-<version>-win-x64.zip` and its `.zip.sha256` file, download both. If no asset has been published yet, use the developer build below.
+> The Windows build is currently an **unsigned, self-contained ZIP**. The .NET runtime is bundled, but the app's own Claude and Gemini sign-in windows require the Microsoft Edge WebView2 Evergreen Runtime. Only Windows 11 x64 is in the tested release scope; there is no signed installer/MSIX or `win-arm64` release yet.
+
+### Install on Windows
+
+1. If the `windows-v1.8.2` release on [GitHub Releases](https://github.com/jaewoo4200/ClaudeUsage/releases) includes `ClaudeUsage-Windows-1.8.2-win-x64.zip` and its `.zip.sha256` file, download both. If it has not been published yet, use the developer build below.
 2. In PowerShell, compare `Get-FileHash .\ClaudeUsage-Windows-*-win-x64.zip -Algorithm SHA256` with the `.sha256` file.
-3. Extract the entire ZIP to a folder and run `ClaudeUsage.Windows.exe`. Do not run it from inside the archive. SmartScreen may warn because this alpha is unsigned.
-4. Codex must be signed in through the official app/CLI; run `codex login` if needed. Sign in to Claude from the app's **Claude sign-in** window.
+3. Extract the entire ZIP to a folder and run `ClaudeUsage.Windows.exe`. Do not run it from inside the archive. SmartScreen may warn because the ZIP is unsigned.
+4. Codex must be signed in through the official app/CLI; run `codex login` if needed. Sign in to Claude from the app's **Sign in to Claude** window. Its **Browser connection** button takes over a Firefox session or accepts a `sessionKey` entered by hand.
+5. Connect Gemini under **Settings → Account → Connect Gemini**. Choose the **ClaudeUsage sign-in window** or Firefox, or enter the session by hand.
 
 ### Windows data sources and privacy
 
 | Value | Windows source | Local storage/access |
 |---|---|---|
 | Codex limits and today's tokens | Installed Codex `codex app-server` | Does not read `%USERPROFILE%\.codex\auth.json` or copy its token |
-| Claude five-hour, weekly, and model limits | `claude.ai` through an isolated WebView2 sign-in session | Claude session cookie header encrypted for the current user with DPAPI at `%LOCALAPPDATA%\ClaudeUsage\claude-session.dat` |
+| Claude five-hour, weekly, and model limits | `claude.ai` with the connected Claude session | Claude session cookie header encrypted for the current user with DPAPI at `%LOCALAPPDATA%\ClaudeUsage\claude-session.dat` |
+| Gemini five-hour and weekly limits | `gemini.google.com` with the connected Google session | Google sign-in cookies encrypted the same way at `%LOCALAPPDATA%\ClaudeUsage\gemini-session.dat`; the automatic-reconnection approval, the last attempt, and the last refresh failure are kept without cookies in `gemini-connection.json` |
 | Local trends and companion state | Numeric usage samples, only after opt-in | `%LOCALAPPDATA%\ClaudeUsage\usage-history.json`, every five minutes, up to 14 days/4,200 samples |
-| Today's Claude Code tokens | When history is enabled, timestamp and numeric usage fields from `%USERPROFILE%\.claude\projects\**\*.jsonl` | Does not retain prompts, responses, filenames, or project names |
+| Today's Claude Code tokens and cost estimate | When history is enabled, timestamp, request and message IDs, model, and numeric usage fields from `%USERPROFILE%\.claude\projects\**\*.jsonl`, or from `projects` below `CLAUDE_CONFIG_DIR` | Does not retain prompts, responses, filenames, or project names |
+| Today's Codex cost estimate | When history is enabled, timestamp, turn and response IDs, model, and per-request usage fields from the logs in `sessions` and `archived_sessions` below `CODEX_HOME` or `%USERPROFILE%\.codex` | Does not retain conversation content |
 
-The Claude sign-in profile is created per session under `%TEMP%\ClaudeUsage\WebView2\login-*` and cleanup is attempted when the window closes. General settings live at `%LOCALAPPDATA%\ClaudeUsage\settings.json`; the cookie is not written there. History and JSONL scanning are **off by default and enabled by the same explicit opt-in**.
+The Claude sign-in profile is created per session under `%TEMP%\ClaudeUsage\WebView2\login-*` and cleanup is attempted when the window closes. The Gemini sign-in profile is created at `%LOCALAPPDATA%\ClaudeUsage\WebView2\gemini` and kept only while automatic reconnection through that sign-in is allowed. A Firefox session is read only after consent and only from the selected profile; a copy of its cookie file exists briefly under `%LOCALAPPDATA%\ClaudeUsage\tmp` and is deleted after reading.
 
-Claude cloud usage depends on Anthropic's undocumented `claude.ai/api/organizations/.../usage` endpoint, which may change or be restricted without notice. Codex-only operation is isolated from that path.
+General settings live at `%LOCALAPPDATA%\ClaudeUsage\settings.json`, and the last state that prevents repeated notifications at `notification-state.json`; cookies are not written to either file. History and local log scanning are **off by default and enabled by the same explicit opt-in**.
+
+Update checks query the GitHub Releases API manually or, after opt-in, once a day. They offer only stable `windows-v*` releases with the Windows ZIP attached and never download or install anything.
+
+Claude cloud usage depends on Anthropic's undocumented `claude.ai/api/organizations/.../usage` endpoint, which may change or be restricted without notice. Gemini usage also depends on a web session rather than an official external Google API. Codex-only operation is isolated from both paths.
 
 ### Build Windows from source
 
@@ -430,7 +444,7 @@ dotnet test windows/ClaudeUsage.Windows.sln -c Release --no-restore
 pwsh -File windows/scripts/package.ps1 -Runtime win-x64 -SkipRestore -SkipTests
 ```
 
-The packaging script writes a self-contained ZIP and SHA-256 file under `windows/artifacts/`. See the [Windows README](windows/README.md) for full run, diagnostic, and privacy details, or the [Windows port handoff](HANDOFF.md) for the original design context.
+The packaging script writes a self-contained ZIP and SHA-256 file under `windows/artifacts/`. See the [Windows README](windows/README.md) for full run, diagnostic, and privacy details, or the [Windows port handoff](HANDOFF.md) for the design and verification status.
 
 ## 🔧 Build (Developers)
 

@@ -1,539 +1,373 @@
 using System.ComponentModel;
-using System.Runtime.InteropServices;
+using System.Drawing;
 using System.Windows;
-using System.Windows.Interop;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Threading;
-using ClaudeUsage.Windows.Resources.Themes;
 using ClaudeUsage.Windows.Services;
 using ClaudeUsage.Windows.ViewModels;
+using ClaudeUsage.Windows.Views.Widgets;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
-using WpfButtonBase = System.Windows.Controls.Primitives.ButtonBase;
-using WpfScrollBar = System.Windows.Controls.Primitives.ScrollBar;
+using WpfPoint = System.Windows.Point;
+using WpfSize = System.Windows.Size;
 
 namespace ClaudeUsage.Windows.Views;
 
-public sealed class WidgetWindowEventArgs(WidgetPanelKind panelKind) : EventArgs
-{
-    public WidgetPanelKind PanelKind { get; } = panelKind;
-}
-
+/// <summary>
+/// One floating widget. A click never makes it the active window, so the user can go on typing
+/// elsewhere. The size follows the card, but only after the user let go of the widget.
+/// </summary>
 public partial class FloatingWidgetWindow : Window
 {
-    // WPF's transparent HWND includes the inset that carries the shadow,
-    // whereas an NSPanel shadow lives outside its frame. Clamp the transparent
-    // edge by 8 px so the visible 240/480 px card remains 20 px from the work
-    // area, matching the macOS panel placement.
-    internal const int ShadowInset = 12;
-    internal const int VisibleSurfaceWorkAreaMargin = 20;
-    internal const int WorkAreaMargin = VisibleSurfaceWorkAreaMargin - ShadowInset;
-    private const uint SwpNoSize = 0x0001;
-    private const uint SwpNoZOrder = 0x0004;
-    private const uint SwpNoActivate = 0x0010;
+    /// <summary>The distance of the transparent window from the edges of the work area.</summary>
+    internal const int WorkAreaMargin = (int)(WidgetPlacement.CardMargin - WidgetPlacement.ShadowInset);
 
+    private const double SmallestSizeChange = 0.5;
+
+    private readonly SurfaceContext _context;
     private readonly AppSettings _settings;
-    private readonly Func<AppSettings, bool> _saveSettings;
-    private bool _hasRestoredPosition;
-    private bool _clampQueued;
-    private bool _isApplyingPlacement;
-    private bool _isExiting;
+    private readonly WidgetWindowMode _mode;
+    private readonly WidgetWindowSlot _slot;
+    private readonly WidgetInteraction _interaction = new();
+    private readonly WidgetView _view;
+    private WpfSize? _requestedSize;
+    private WpfSize _cardSize;
+    private nint _handle;
+    private bool _isPlaced;
 
-    public FloatingWidgetWindow(
-        WidgetViewModel viewModel,
-        AppSettings settings,
-        WidgetPanelKind panelKind = WidgetPanelKind.Combined)
-        : this(viewModel, settings, panelKind, SettingsStore.Save)
+    // The user dropped it at an edge or across one, where a widget does not go by itself.
+    private bool _isAcrossEdge;
+    private bool _isClosedByHost;
+    private bool _isClosed;
+
+    public FloatingWidgetWindow(SurfaceContext context, WidgetPanelKind panelKind, WidgetWindowMode mode)
+        : this(context, panelKind, mode, WidgetWindowSlot.Only)
     {
     }
 
+    /// <param name="slot">Decides the place of a window that was never moved.</param>
     internal FloatingWidgetWindow(
-        WidgetViewModel viewModel,
-        AppSettings settings,
+        SurfaceContext context,
         WidgetPanelKind panelKind,
-        Func<AppSettings, bool> saveSettings)
+        WidgetWindowMode mode,
+        WidgetWindowSlot slot)
     {
-        ArgumentNullException.ThrowIfNull(viewModel);
-        ArgumentNullException.ThrowIfNull(settings);
-        ArgumentNullException.ThrowIfNull(saveSettings);
-
-        _settings = settings;
-        _saveSettings = saveSettings;
+        _context = context ?? throw new ArgumentNullException(nameof(context));
+        _settings = context.Settings;
+        _mode = mode;
+        _slot = slot;
         PanelKind = panelKind;
-        PositionKey = panelKind switch
-        {
-            WidgetPanelKind.Claude => WidgetPositionKeys.Claude,
-            WidgetPanelKind.Codex => WidgetPositionKeys.Codex,
-            _ => WidgetPositionKeys.Combined,
-        };
+        PositionKey = panelKind.Provider() is { } provider
+            ? WidgetPositionKeys.For(provider)
+            : WidgetPositionKeys.Combined;
 
-        ThemeResourceManager.Initialize(settings);
         InitializeComponent();
-        // Keep native Show() passive for the entire window lifetime. Callers
-        // opt into activation only for interactions that explicitly need it;
-        // tray and flyout toggles preserve the user's foreground window.
-        ShowActivated = false;
-        DataContext = viewModel;
-        WidgetHost.PanelKind = panelKind;
-        Topmost = settings.WidgetAlwaysOnTop;
+        _view = new WidgetView(context, panelKind, _interaction, RequestHide);
+        WidgetHost.Content = _view;
+        Topmost = _settings.WidgetAlwaysOnTop;
+        if (mode == WidgetWindowMode.Standalone)
+        {
+            ShowInTaskbar = true;
+            Title = panelKind.Provider() is { } shown
+                ? $"ClaudeUsage — {shown} Widget"
+                : "ClaudeUsage Widget";
+        }
 
-        _settings.PropertyChanged += OnSettingsPropertyChanged;
-        SourceInitialized += OnSourceInitialized;
-        DpiChanged += (_, _) => QueueClamp();
+        AddHandler(
+            MouseLeftButtonUpEvent,
+            new MouseButtonEventHandler((_, _) => FinishInteraction()),
+            handledEventsToo: true);
+        WidgetWindowInset.LayoutUpdated += OnContentLayoutUpdated;
+        DpiChanged += (_, _) => QueuePlacementCheck();
+        _settings.PropertyChanged += OnSettingChanged;
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
     }
-
-    public event EventHandler<WidgetWindowEventArgs>? SettingsRequested;
-
-    public event EventHandler<WidgetWindowEventArgs>? HideRequested;
 
     public WidgetPanelKind PanelKind { get; }
 
     public string PositionKey { get; }
 
-    /// <summary>
-    /// Visual regression runs exercise real pointer movement without replacing
-    /// the user's saved desktop placement.
-    /// </summary>
-    internal bool PersistPositionChanges { get; set; } = true;
+    internal WidgetView View => _view;
 
-    internal bool ExitApplicationOnHideForDiagnostics { get; set; }
+    internal WidgetInteraction Interaction => _interaction;
 
-    public void ShowClamped(bool activate = false)
+    /// <summary>The pointer on the screen in physical pixels. Tests replace it.</summary>
+    internal Func<System.Drawing.Point> PointerPosition { get; init; } = static () => Forms.Cursor.Position;
+
+    /// <summary>The monitor a window is on. Tests replace it.</summary>
+    internal Func<nint, WidgetPlacement> PlacementOf { get; init; } =
+        static window => WidgetPlacement.On(Forms.Screen.FromHandle(window));
+
+    /// <summary>Shows the window, or brings it before the others, without giving it the focus.</summary>
+    public void ShowInFront()
     {
         if (!IsVisible)
         {
             Show();
         }
 
-        if (activate)
-        {
-            Activate();
-            Focus();
-        }
-
-        QueueClamp();
+        WidgetWindowNative.BringForward(_handle);
     }
 
-    public void SavePositionAndHide()
+    /// <summary>Remembers the place and closes the window for good.</summary>
+    internal void CloseByHost()
     {
-        PersistPosition();
-        Hide();
-    }
-
-    public void CloseForExit()
-    {
-        _isExiting = true;
+        _isClosedByHost = true;
         Close();
     }
 
-    private void OnSourceInitialized(object? sender, EventArgs e) =>
-        Dispatcher.BeginInvoke(RestoreAndClamp, DispatcherPriority.Loaded);
-
-    private void OnLoaded(object sender, RoutedEventArgs e)
+    /// <summary>
+    /// Makes the window fit a card of this size and keeps its top left corner where it is. While
+    /// the user holds the widget only the latest request is kept.
+    /// </summary>
+    internal void RequestContentSize(WpfSize content)
     {
-        if (!_hasRestoredPosition)
+        if (WidgetPlacement.CardSize(content) is not { } card)
         {
-            RestoreAndClamp();
+            return;
         }
+
+        if (_interaction.IsActive)
+        {
+            _requestedSize = content;
+            return;
+        }
+
+        if (Math.Abs(card.Width - _cardSize.Width) < SmallestSizeChange
+            && Math.Abs(card.Height - _cardSize.Height) < SmallestSizeChange)
+        {
+            return;
+        }
+
+        _cardSize = card;
+        FitIntoWorkArea();
     }
 
-    private void RestoreAndClamp()
+    protected override void OnSourceInitialized(EventArgs e)
     {
-        if (_isApplyingPlacement || !IsInitialized)
+        base.OnSourceInitialized(e);
+        _handle = new WindowInteropHelper(this).Handle;
+        HwndSource.FromHwnd(_handle)?.AddHook(OnWindowMessage);
+        if (_mode != WidgetWindowMode.Standalone)
+        {
+            WidgetWindowNative.MakeToolWindow(_handle);
+        }
+
+        PlaceForTheFirstTime();
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        FinishInteraction();
+        RememberPosition();
+        if (_isClosedByHost)
         {
             return;
         }
 
-        var handle = new WindowInteropHelper(this).Handle;
-        if (handle == IntPtr.Zero)
-        {
-            return;
-        }
-
-        _isApplyingPlacement = true;
-        try
-        {
-            UpdateLayout();
-            if (!GetWindowRect(handle, out var bounds))
+        // Closing it by hand hides the widget. When the app ends, WPF closes the window all the
+        // same, and then the request below must not switch the widgets off.
+        e.Cancel = true;
+        _ = Dispatcher.BeginInvoke(
+            () =>
             {
-                return;
-            }
+                if (!_isClosed)
+                {
+                    RequestHide();
+                }
+            },
+            DispatcherPriority.Background);
+    }
 
-            _settings.WidgetPositions.TryGetValue(PositionKey, out var saved);
-            var screen = FindScreen(saved?.MonitorDeviceName)
-                         ?? Forms.Screen.FromPoint(Forms.Cursor.Position);
-            UpdateMaximumSize(screen);
-            UpdateLayout();
+    protected override void OnClosed(EventArgs e)
+    {
+        base.OnClosed(e);
+        _isClosed = true;
+        WidgetWindowInset.LayoutUpdated -= OnContentLayoutUpdated;
+        _settings.PropertyChanged -= OnSettingChanged;
+        SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+        StopWatchingMenu();
+        WidgetHost.Content = null;
+        _view.Dispose();
+    }
 
-            if (!GetWindowRect(handle, out bounds))
-            {
-                return;
-            }
+    private void PlaceForTheFirstTime()
+    {
+        _settings.WidgetPositions.TryGetValue(PositionKey, out var saved);
+        var placement = WidgetPlacement.On(FindScreen(saved));
+        WidgetWindowInset.Limit = placement.Limit;
+        WidgetWindowInset.Measure(new WpfSize(double.PositiveInfinity, double.PositiveInfinity));
+        _cardSize = WidgetPlacement.CardSize(WidgetWindowInset.ContentSize)
+            ?? WidgetPlacement.CardSize(new WpfSize(1, 1))!.Value;
+        var bounds = saved is null
+            ? placement.DefaultWindow(_cardSize, _slot)
+            : placement.WindowAt(saved.Left, saved.Top, _cardSize);
+        MoveTo(placement.Clamp(bounds));
+        _isPlaced = true;
+    }
 
-            var width = Math.Max(1, bounds.Right - bounds.Left);
-            var height = Math.Max(1, bounds.Bottom - bounds.Top);
-            var defaultSlot = PanelKind == WidgetPanelKind.Codex ? 1 : 0;
-            var defaultPlacement = WidgetWorkAreaLayoutPolicy.ResolveDefaultPlacement(
-                screen.WorkingArea,
-                width,
-                height,
-                defaultSlot,
-                WorkAreaMargin);
-            var desiredLeft = saved?.Left ?? defaultPlacement.Left;
-            var desiredTop = saved?.Top ?? defaultPlacement.Top;
-            PlaceClamped(handle, screen, width, height, desiredLeft, desiredTop);
-            _hasRestoredPosition = true;
-            PersistPosition();
-        }
-        finally
+    /// <summary>Follows a new size of the card. The whole card goes into the work area.</summary>
+    private void FitIntoWorkArea()
+    {
+        _isAcrossEdge = false;
+        FollowMonitor();
+    }
+
+    /// <summary>Accepts the place where the user let go of the widget.</summary>
+    private void KeepWhereDropped()
+    {
+        if (CurrentPlace() is var (placement, window))
         {
-            _isApplyingPlacement = false;
+            _isAcrossEdge = placement.Clamp(window) != window;
+            FollowMonitor();
         }
     }
 
-    private void ClampToCurrentWorkArea()
+    /// <summary>
+    /// Follows another monitor, work area or scaling. Nothing moves when they are as before, and a
+    /// widget across an edge moves only as far as it takes to reach it.
+    /// </summary>
+    private void FollowMonitor()
     {
-        if (_isApplyingPlacement || !_hasRestoredPosition)
+        if (CurrentPlace() is var (placement, window))
         {
-            return;
-        }
-
-        var handle = new WindowInteropHelper(this).Handle;
-        if (handle == IntPtr.Zero || !GetWindowRect(handle, out var bounds))
-        {
-            return;
-        }
-
-        _isApplyingPlacement = true;
-        try
-        {
-            var screen = Forms.Screen.FromHandle(handle);
-            UpdateMaximumSize(screen);
-            UpdateLayout();
-            if (!GetWindowRect(handle, out bounds))
-            {
-                return;
-            }
-
-            var width = Math.Max(1, bounds.Right - bounds.Left);
-            var height = Math.Max(1, bounds.Bottom - bounds.Top);
-            PlaceClamped(handle, screen, width, height, bounds.Left, bounds.Top);
-            PersistPosition();
-        }
-        finally
-        {
-            _isApplyingPlacement = false;
+            WidgetWindowInset.Limit = placement.Limit;
+            MoveTo(_isAcrossEdge ? placement.KeepReachable(window) : placement.Clamp(window));
         }
     }
 
-    private void PlaceClamped(
-        IntPtr handle,
-        Forms.Screen screen,
-        int width,
-        int height,
-        int desiredLeft,
-        int desiredTop)
+    private (WidgetPlacement Placement, Rectangle Window)? CurrentPlace()
     {
-        var workArea = screen.WorkingArea;
-        var minimumLeft = workArea.Left + WorkAreaMargin;
-        var minimumTop = workArea.Top + WorkAreaMargin;
-        var maximumLeft = Math.Max(minimumLeft, workArea.Right - width - WorkAreaMargin);
-        var maximumTop = Math.Max(minimumTop, workArea.Bottom - height - WorkAreaMargin);
-        var left = Math.Clamp(desiredLeft, minimumLeft, maximumLeft);
-        var top = Math.Clamp(desiredTop, minimumTop, maximumTop);
-        _ = SetWindowPos(
-            handle,
-            IntPtr.Zero,
-            left,
-            top,
-            0,
-            0,
-            SwpNoSize | SwpNoZOrder | SwpNoActivate);
-    }
-
-    private void UpdateMaximumSize(Forms.Screen screen)
-    {
-        var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(this);
-        MaxWidth = WidgetWorkAreaLayoutPolicy.AvailableDip(
-            screen.WorkingArea.Width,
-            dpi.DpiScaleX,
-            WorkAreaMargin);
-        MaxHeight = WidgetWorkAreaLayoutPolicy.AvailableDip(
-            screen.WorkingArea.Height,
-            dpi.DpiScaleY,
-            WorkAreaMargin);
-    }
-
-    private void PersistPosition()
-    {
-        if (!PersistPositionChanges)
-        {
-            return;
-        }
-
-        var handle = new WindowInteropHelper(this).Handle;
-        if (handle == IntPtr.Zero || !GetWindowRect(handle, out var bounds))
-        {
-            return;
-        }
-
-        var screen = Forms.Screen.FromHandle(handle);
-        _settings.WidgetPositions[PositionKey] = new WidgetWindowPosition
-        {
-            Left = bounds.Left,
-            Top = bounds.Top,
-            MonitorDeviceName = screen.DeviceName,
-        };
-        _ = _saveSettings(_settings);
-    }
-
-    private static Forms.Screen? FindScreen(string? deviceName)
-    {
-        if (string.IsNullOrWhiteSpace(deviceName))
+        if (!_isPlaced || WidgetWindowNative.BoundsOf(_handle) is not { } bounds)
         {
             return null;
         }
 
-        return Forms.Screen.AllScreens.FirstOrDefault(screen =>
-            string.Equals(screen.DeviceName, deviceName, StringComparison.OrdinalIgnoreCase));
+        var placement = PlacementOf(_handle);
+        return (placement, placement.WindowAt(bounds.Left, bounds.Top, _cardSize));
     }
 
-    private void QueueClamp()
+    private void MoveTo(Rectangle bounds)
     {
-        if (_clampQueued || !_hasRestoredPosition)
+        if (WidgetWindowNative.BoundsOf(_handle) == bounds)
         {
             return;
         }
 
-        _clampQueued = true;
-        _ = Dispatcher.BeginInvoke(() =>
-        {
-            _clampQueued = false;
-            ClampToCurrentWorkArea();
-        }, DispatcherPriority.Background);
-    }
+        WidgetWindowNative.SetBounds(_handle, bounds);
 
-    private void OnSizeChanged(object sender, SizeChangedEventArgs e) => QueueClamp();
-
-    private void OnDisplaySettingsChanged(object? sender, EventArgs e)
-    {
-        if (!Dispatcher.HasShutdownStarted && !Dispatcher.HasShutdownFinished)
+        // On a monitor with another scaling WPF first adapts the window by itself.
+        if (WidgetWindowNative.BoundsOf(_handle) != bounds)
         {
-            _ = Dispatcher.BeginInvoke(QueueClamp, DispatcherPriority.Background);
+            WidgetWindowNative.SetBounds(_handle, bounds);
         }
     }
+
+    private void RememberPosition()
+    {
+        if (_mode != WidgetWindowMode.Normal
+            || !_isPlaced
+            || WidgetWindowNative.BoundsOf(_handle) is not { } bounds)
+        {
+            return;
+        }
+
+        _settings.WidgetPositions[PositionKey] = new WidgetWindowPosition
+        {
+            Left = bounds.Left,
+            Top = bounds.Top,
+            MonitorDeviceName = Forms.Screen.FromHandle(_handle).DeviceName,
+        };
+        _context.AutoSave.SaveNow();
+    }
+
+    private void RequestHide()
+    {
+        if (_mode != WidgetWindowMode.Standalone)
+        {
+            _context.Actions.HideWidget(PanelKind);
+            return;
+        }
+
+        // The windows of this mode are the whole app.
+        if (System.Windows.Application.Current is { Dispatcher.HasShutdownStarted: false } application)
+        {
+            _ = application.Dispatcher.BeginInvoke(application.Shutdown, DispatcherPriority.ApplicationIdle);
+        }
+    }
+
+    private void OnContentLayoutUpdated(object? sender, EventArgs e)
+    {
+        if (_isPlaced && !_isClosedByHost)
+        {
+            RequestContentSize(WidgetWindowInset.ContentSize);
+        }
+    }
+
+    /// <summary>
+    /// Looks again at the monitor. Windows reports many changes, such as a new wallpaper, that
+    /// leave it as it was.
+    /// </summary>
+    internal void QueuePlacementCheck()
+    {
+        if (!Dispatcher.HasShutdownStarted)
+        {
+            _ = Dispatcher.BeginInvoke(
+                () =>
+                {
+                    if (!_interaction.IsActive)
+                    {
+                        FollowMonitor();
+                    }
+                },
+                DispatcherPriority.Background);
+        }
+    }
+
+    // Both events can arrive on a thread of their own.
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e) => QueuePlacementCheck();
 
     private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
     {
+        // Moving the taskbar changes the work area and counts as one of these.
         if (e.Category is UserPreferenceCategory.Desktop or UserPreferenceCategory.General)
         {
-            OnDisplaySettingsChanged(sender, e);
+            QueuePlacementCheck();
         }
     }
 
-    private void OnSettingsPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    private void OnSettingChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(AppSettings.WidgetAlwaysOnTop))
         {
             Topmost = _settings.WidgetAlwaysOnTop;
         }
-        else if (e.PropertyName is nameof(AppSettings.WidgetLayout)
-                 or nameof(AppSettings.CompanionEnabled))
-        {
-            QueueClamp();
-        }
     }
 
-    private void OnMouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    private static Forms.Screen FindScreen(WidgetWindowPosition? saved)
     {
-        if (e.LeftButton != System.Windows.Input.MouseButtonState.Pressed
-            || e.ClickCount > 1
-            || IsInteractiveElement(e.OriginalSource as DependencyObject))
+        if (saved is null)
         {
-            return;
+            return Forms.Screen.FromPoint(Forms.Cursor.Position);
         }
 
-        try
-        {
-            DragMove();
-            ClampToCurrentWorkArea();
-            e.Handled = true;
-        }
-        catch (InvalidOperationException)
-        {
-            // The mouse button may have been released before DragMove entered.
-        }
+        return Forms.Screen.AllScreens.FirstOrDefault(screen => string.Equals(
+                screen.DeviceName, saved.MonitorDeviceName, StringComparison.OrdinalIgnoreCase))
+            ?? Forms.Screen.FromPoint(new System.Drawing.Point(saved.Left, saved.Top));
     }
 
-    private void OnMouseDoubleClick(object sender, MouseButtonEventArgs e)
+    private static nint OnWindowMessage(nint window, int message, nint wParam, nint lParam, ref bool handled)
     {
-        if (e.ChangedButton != MouseButton.Left
-            || IsInteractiveElement(e.OriginalSource as DependencyObject))
+        if (message != WidgetWindowNative.MouseActivateMessage)
         {
-            return;
+            return 0;
         }
 
-        SettingsRequested?.Invoke(this, new WidgetWindowEventArgs(PanelKind));
-        e.Handled = true;
-    }
-
-    private void OnPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
-    {
-        if (e.Key == Key.Escape)
-        {
-            if (QueueDiagnosticExit())
-            {
-                e.Handled = true;
-                return;
-            }
-
-            SavePositionAndHide();
-            HideRequested?.Invoke(this, new WidgetWindowEventArgs(PanelKind));
-            e.Handled = true;
-            return;
-        }
-
-        if (e.Key == Key.F2)
-        {
-            SettingsRequested?.Invoke(this, new WidgetWindowEventArgs(PanelKind));
-            e.Handled = true;
-            return;
-        }
-
-        if (PanelKind != WidgetPanelKind.Combined
-            || DataContext is not WidgetViewModel { IsPagedLayout: true } viewModel)
-        {
-            return;
-        }
-
-        switch (e.Key)
-        {
-            case Key.Left:
-                viewModel.PreviousProviderCommand.Execute(null);
-                e.Handled = true;
-                break;
-            case Key.Right:
-                viewModel.NextProviderCommand.Execute(null);
-                e.Handled = true;
-                break;
-            case Key.Home:
-                viewModel.PagedProviderKind = WidgetProviderKind.Claude;
-                e.Handled = true;
-                break;
-            case Key.End:
-                viewModel.PagedProviderKind = WidgetProviderKind.Codex;
-                e.Handled = true;
-                break;
-        }
-    }
-
-    private static bool IsInteractiveElement(DependencyObject? element)
-    {
-        for (var current = element; current is not null; current = GetParent(current))
-        {
-            if (current is WpfButtonBase
-                or System.Windows.Controls.Primitives.Thumb
-                or WpfScrollBar
-                or System.Windows.Controls.Primitives.Selector
-                or System.Windows.Controls.TextBox)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static DependencyObject? GetParent(DependencyObject element) =>
-        element is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D
-            ? System.Windows.Media.VisualTreeHelper.GetParent(element)
-            : LogicalTreeHelper.GetParent(element);
-
-    private void OnSettingsMenuClick(object sender, RoutedEventArgs e) =>
-        SettingsRequested?.Invoke(this, new WidgetWindowEventArgs(PanelKind));
-
-    private void OnHideMenuClick(object sender, RoutedEventArgs e)
-    {
-        if (QueueDiagnosticExit())
-        {
-            return;
-        }
-
-        SavePositionAndHide();
-        HideRequested?.Invoke(this, new WidgetWindowEventArgs(PanelKind));
-    }
-
-    private void OnClosing(object? sender, CancelEventArgs e)
-    {
-        PersistPosition();
-        if (ExitApplicationOnHideForDiagnostics && !_isExiting)
-        {
-            QueueDiagnosticExit();
-            return;
-        }
-
-        if (_isExiting)
-        {
-            return;
-        }
-
-        e.Cancel = true;
-        Hide();
-        HideRequested?.Invoke(this, new WidgetWindowEventArgs(PanelKind));
-    }
-
-    private bool QueueDiagnosticExit()
-    {
-        if (!ExitApplicationOnHideForDiagnostics)
-        {
-            return false;
-        }
-
-        _isExiting = true;
-        var application = System.Windows.Application.Current;
-        if (application is not null
-            && !application.Dispatcher.HasShutdownStarted
-            && !application.Dispatcher.HasShutdownFinished)
-        {
-            _ = application.Dispatcher.BeginInvoke(
-                application.Shutdown,
-                DispatcherPriority.ApplicationIdle);
-        }
-
-        return true;
-    }
-
-    private void OnClosed(object? sender, EventArgs e)
-    {
-        _settings.PropertyChanged -= OnSettingsPropertyChanged;
-        SourceInitialized -= OnSourceInitialized;
-        SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
-        SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
-    }
-
-    [LibraryImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetWindowRect(IntPtr window, out NativeRect rectangle);
-
-    [LibraryImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool SetWindowPos(
-        IntPtr window,
-        IntPtr insertAfter,
-        int x,
-        int y,
-        int width,
-        int height,
-        uint flags);
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct NativeRect
-    {
-        public int Left;
-        public int Top;
-        public int Right;
-        public int Bottom;
+        handled = true;
+        return WidgetWindowNative.DoNotActivate;
     }
 }

@@ -1,0 +1,254 @@
+<UserControl x:Class="ClaudeUsage.Windows.Views.BrowserConnectionForm"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:accessibility="clr-namespace:ClaudeUsage.Windows.Accessibility"
+             xmlns:controls="clr-namespace:ClaudeUsage.Windows.Controls"
+             xmlns:tokens="clr-namespace:ClaudeUsage.Windows.Controls.Tokens"
+             Width="470"
+             Height="560"
+             Background="{DynamicResource WindowBackgroundBrush}"
+             FontFamily="Segoe UI Variable Text, Segoe UI"
+             SnapsToDevicePixels="True"
+             UseLayoutRounding="True">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="BrowserConnectionStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Orientation="Horizontal">
+            <controls:ConnectionGlyph Margin="0,0,7,0"
+                                      Foreground="{DynamicResource PrimaryTextBrush}"
+                                      Kind="Person" />
+            <TextBlock x:Name="TitleText"
+                       VerticalAlignment="Center"
+                       AutomationProperties.HeadingLevel="Level1"
+                       FontWeight="Bold"
+                       Style="{StaticResource ConnectionText}" />
+        </StackPanel>
+
+        <Grid x:Name="RecoveryRow" Grid.Row="1" Margin="0,18,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="RecoverySourceText"
+                       MaxHeight="28"
+                       Margin="0,0,4,0"
+                       Style="{StaticResource ConnectionCaption}"
+                       TextTrimming="CharacterEllipsis" />
+            <Button x:Name="DisableRecoveryButton"
+                    Grid.Column="1"
+                    VerticalAlignment="Top"
+                    AutomationProperties.AutomationId="gemini-disable-recovery"
+                    AutomationProperties.Name="{DynamicResource L.gemini_reconnect_disable}"
+                    Click="OnDisableRecovery"
+                    Style="{StaticResource ConnectionIconButton}"
+                    ToolTip="{DynamicResource L.gemini_reconnect_disable}">
+                <controls:ConnectionGlyph Kind="Stop" Size="15" />
+            </Button>
+        </Grid>
+
+        <ScrollViewer x:Name="ContentScroll"
+                      Grid.Row="2"
+                      Margin="0,18,0,0"
+                      Style="{StaticResource ConnectionScrollViewer}">
+            <!-- The margin is outside of the column of the form and leaves room for the focus rings. -->
+            <StackPanel x:Name="ContentPanel" Margin="3,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Margin="0,0,8,0"
+                               VerticalAlignment="Center"
+                               Style="{StaticResource ConnectionText}"
+                               Text="{DynamicResource L.browser_label}" />
+                    <ComboBox x:Name="BrowserPicker"
+                              Grid.Column="1"
+                              AutomationProperties.AutomationId="browser-picker"
+                              AutomationProperties.Name="{DynamicResource L.browser_label}"
+                              SelectionChanged="OnBrowserSelected"
+                              Style="{StaticResource ConnectionComboBox}" />
+                </Grid>
+
+                <Grid Margin="0,16,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Margin="0,0,8,0"
+                               VerticalAlignment="Center"
+                               Style="{StaticResource ConnectionText}"
+                               Text="{DynamicResource L.browser_profile}" />
+                    <ComboBox x:Name="ProfilePicker"
+                              Grid.Column="1"
+                              AutomationProperties.AutomationId="browser-profile-picker"
+                              AutomationProperties.Name="{DynamicResource L.browser_profile}"
+                              SelectionChanged="OnProfileSelected"
+                              Style="{StaticResource ConnectionComboBox}" />
+                    <Button x:Name="ReloadProfilesButton"
+                            Grid.Column="2"
+                            Margin="8,0,0,0"
+                            AutomationProperties.AutomationId="browser-reload-profiles"
+                            AutomationProperties.Name="{DynamicResource L.browser_reload_profiles}"
+                            Click="OnReloadProfiles"
+                            Style="{StaticResource ConnectionIconButton}"
+                            ToolTip="{DynamicResource L.browser_reload_profiles}">
+                        <controls:ConnectionGlyph Kind="Refresh" Size="14" />
+                    </Button>
+                </Grid>
+
+                <StackPanel x:Name="AccountRow" Margin="0,16,0,0" Orientation="Horizontal">
+                    <TextBlock x:Name="AccountText"
+                               Margin="0,0,8,0"
+                               VerticalAlignment="Center"
+                               Style="{StaticResource ConnectionText}" />
+                    <controls:ConnectionStepper x:Name="AccountStepper"
+                                                AutomationProperties.AutomationId="gemini-account-index"
+                                                Maximum="9"
+                                                Minimum="0"
+                                                Style="{StaticResource ConnectionStepper}"
+                                                Value="{Binding AccountIndex, Mode=TwoWay}" />
+                </StackPanel>
+
+                <Button Margin="0,16,0,0"
+                        AutomationProperties.AutomationId="browser-open-login"
+                        AutomationProperties.Name="{DynamicResource L.browser_open_selected}"
+                        Click="OnOpenLogin"
+                        ContentTemplate="{x:Null}"
+                        Style="{StaticResource ConnectionButton}">
+                    <StackPanel Orientation="Horizontal">
+                        <controls:ConnectionGlyph Margin="0,0,7,0" Kind="OpenExternal" Size="14" />
+                        <TextBlock Style="{StaticResource ConnectionText}"
+                                   Text="{DynamicResource L.browser_open_selected}"
+                                   TextWrapping="NoWrap" />
+                    </StackPanel>
+                </Button>
+
+                <Border Margin="0,16,0,0" Style="{StaticResource ConnectionDivider}" />
+                <TextBlock Margin="0,16,0,0"
+                           Style="{StaticResource ConnectionSubheadline}"
+                           Text="{DynamicResource L.browser_one_time_connection}" />
+                <CheckBox Margin="0,16,0,0"
+                          AutomationProperties.AutomationId="browser-one-time-consent"
+                          Content="{DynamicResource L.browser_session_consent}"
+                          IsChecked="{Binding Consent, Mode=TwoWay}"
+                          Style="{StaticResource ConnectionCheckBox}" />
+
+                <StackPanel x:Name="AutomaticSection">
+                    <Border Margin="0,16,0,0" Style="{StaticResource ConnectionDivider}" />
+                    <TextBlock Margin="0,16,0,0"
+                               Style="{StaticResource ConnectionSubheadline}"
+                               Text="{DynamicResource L.gemini_automatic_connection}" />
+                    <CheckBox Margin="0,16,0,0"
+                              AutomationProperties.AutomationId="gemini-automatic-recovery-consent"
+                              Content="{DynamicResource L.gemini_reconnect_consent}"
+                              IsChecked="{Binding AutomaticRecoveryConsent, Mode=TwoWay}"
+                              Style="{StaticResource ConnectionCheckBox}" />
+                    <TextBlock Margin="0,16,0,0"
+                               Style="{StaticResource ConnectionCaption}"
+                               tokens:WholeWordText.Text="{DynamicResource L.gemini_reconnect_scope}" />
+                    <TextBlock x:Name="RecoveryAttemptText"
+                               Margin="0,16,0,0"
+                               Style="{StaticResource ConnectionCaption}" />
+                </StackPanel>
+
+                <TextBlock x:Name="PrivacyText"
+                           Margin="0,16,0,0"
+                           Style="{StaticResource ConnectionCallout}" />
+                <TextBlock x:Name="RefreshFailureText"
+                           Margin="0,16,0,0"
+                           Style="{StaticResource ConnectionCaption}" />
+
+                <Expander Margin="0,16,0,3"
+                          AutomationProperties.AutomationId="browser-manual"
+                          Header="{DynamicResource L.browser_manual}"
+                          IsExpanded="{Binding Manual, Mode=TwoWay}"
+                          Style="{StaticResource ConnectionExpander}">
+                    <StackPanel Margin="0,8,0,0">
+                        <Grid>
+                            <PasswordBox x:Name="SecretBox"
+                                         AutomationProperties.AutomationId="browser-manual-session-input"
+                                         PasswordChanged="OnSecretChanged"
+                                         Style="{StaticResource ConnectionPasswordBox}" />
+                            <TextBlock x:Name="SecretPlaceholder"
+                                       Margin="10,0"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TertiaryTextBrush}"
+                                       IsHitTestVisible="False"
+                                       Style="{StaticResource ConnectionText}"
+                                       TextTrimming="CharacterEllipsis"
+                                       TextWrapping="NoWrap" />
+                        </Grid>
+                        <tokens:WholeWordTextBox x:Name="SessionSteps"
+                                                 Margin="-2,10,0,0"
+                                                 Padding="0"
+                                                 AutomationProperties.AutomationId="claude-session-steps"
+                                                 AutomationProperties.Name="{DynamicResource L.login_session_help}"
+                                                 Background="Transparent"
+                                                 BorderThickness="0"
+                                                 FontSize="10"
+                                                 Foreground="{DynamicResource PrimaryTextBrush}"
+                                                 IsTabStop="False" />
+                        <Button x:Name="HelpButton"
+                                Margin="0,10,0,0"
+                                AutomationProperties.AutomationId="gemini-connection-help"
+                                Click="OnOpenHelp"
+                                Content="{DynamicResource L.gemini_connection_help}"
+                                Style="{StaticResource ConnectionButton}" />
+                    </StackPanel>
+                </Expander>
+            </StackPanel>
+        </ScrollViewer>
+
+        <TextBlock x:Name="ResultText"
+                   Grid.Row="3"
+                   Margin="0,18,0,0"
+                   accessibility:LiveRegionBehavior.AnnounceOnTextChanged="True"
+                   AutomationProperties.AutomationId="browser-connection-result"
+                   AutomationProperties.LiveSetting="Polite"
+                   FontSize="12"
+                   Style="{StaticResource ConnectionText}" />
+
+        <DockPanel Grid.Row="4" Margin="0,18,0,0" LastChildFill="False">
+            <Button x:Name="CancelButton"
+                    Margin="0,0,8,0"
+                    AutomationProperties.AutomationId="browser-connection-cancel"
+                    Click="OnCancel"
+                    Content="{DynamicResource L.login_cancel}"
+                    DockPanel.Dock="Left"
+                    IsCancel="True"
+                    Style="{StaticResource ConnectionButton}" />
+            <Button x:Name="DisconnectButton"
+                    AutomationProperties.AutomationId="gemini-disconnect"
+                    Click="OnDisconnect"
+                    Content="{DynamicResource L.gemini_disconnect}"
+                    DockPanel.Dock="Left"
+                    Style="{StaticResource ConnectionButton}" />
+            <Button x:Name="ConnectButton"
+                    AutomationProperties.AutomationId="browser-connect"
+                    Click="OnConnect"
+                    Content="{DynamicResource L.browser_connect_selected}"
+                    DockPanel.Dock="Right"
+                    IsDefault="True"
+                    IsEnabled="{Binding CanConnect}"
+                    Style="{StaticResource ConnectionDefaultButton}" />
+            <controls:ConnectionSpinner x:Name="BusySpinner"
+                                        Margin="8,0"
+                                        DockPanel.Dock="Right"
+                                        Foreground="{DynamicResource SecondaryTextBrush}" />
+        </DockPanel>
+    </Grid>
+</UserControl>

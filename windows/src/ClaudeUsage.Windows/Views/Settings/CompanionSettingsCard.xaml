@@ -1,0 +1,176 @@
+<UserControl x:Class="ClaudeUsage.Windows.Views.Settings.CompanionSettingsCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:ClaudeUsage.Windows.Controls"
+             xmlns:tokens="clr-namespace:ClaudeUsage.Windows.Controls.Tokens"
+             Focusable="False">
+    <UserControl.Resources>
+        <ResourceDictionary Source="SettingsListStyles.xaml" />
+    </UserControl.Resources>
+    <Border Style="{StaticResource SettingsCard}">
+        <StackPanel>
+            <Grid Margin="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="40" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="32" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <controls:SettingsCompanionPreview x:Name="CompanionPreview"
+                                                   Width="40"
+                                                   Height="40"
+                                                   AnimationMode="{Binding Companion.AnimationMode}"
+                                                   AvatarSize="40"
+                                                   Companion="{Binding Settings.SelectedCompanion}"
+                                                   FrameSize="40"
+                                                   Mood="{Binding Companion.Mood}"
+                                                   Pressure="{Binding Companion.Pressure}"
+                                                   ReducedMotion="{Binding Companion.ReducedMotion}" />
+                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource SettingsTitle}" Text="{Binding SelectedName}" />
+                    <TextBlock Margin="0,2,0,0"
+                               tokens:WholeWordText.Text="{DynamicResource L.pet_enabled_desc}"
+                               Style="{StaticResource SettingsDescription}" />
+                </StackPanel>
+                <controls:SettingsSwitch x:Name="CompanionSwitch"
+                                         Grid.Column="4"
+                                         AutomationProperties.HelpText="{DynamicResource L.pet_enabled_desc}"
+                                         AutomationProperties.Name="{DynamicResource Settings.CompanionEnabled}"
+                                         IsChecked="{Binding Settings.CompanionEnabled}"
+                                         Style="{StaticResource SmallSwitch}" />
+            </Grid>
+
+            <Border Style="{StaticResource SettingsDivider}" />
+            <StackPanel Margin="12">
+                <Grid x:Name="CompanionSelectorHeader">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="36" />
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <controls:SettingsGlyphIcon CircleBrush="{DynamicResource AccentMutedBrush}"
+                                                Glyph="Character"
+                                                GlyphBrush="{DynamicResource AccentBrush}" />
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource SettingsTitle}" Text="{DynamicResource L.companion_character}" />
+                        <TextBlock x:Name="CompanionCharacterDescriptionText"
+                                   Margin="0,2,0,0"
+                                   tokens:WholeWordText.Text="{DynamicResource L.companion_character_desc}"
+                                   Style="{StaticResource SettingsDetail}" />
+                    </StackPanel>
+                </Grid>
+                <!-- Every item has a margin of 3, half the space between two. -->
+                <ListBox x:Name="CompanionSelectorGrid"
+                         Margin="-3,5,-3,5"
+                         AutomationProperties.Name="{DynamicResource L.companion_character}"
+                         ItemContainerStyle="{StaticResource CompanionItem}"
+                         ItemsSource="{Binding Characters}"
+                         SelectedValue="{Binding Settings.SelectedCompanion}"
+                         Style="{StaticResource SettingsChoiceList}">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Columns="3" />
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel>
+                                <controls:SettingsCompanionPreview Width="30"
+                                                                   Height="30"
+                                                                   AnimationMode="Still"
+                                                                   AvatarSize="30"
+                                                                   Companion="{Binding Value}"
+                                                                   FrameSize="30"
+                                                                   Mood="{Binding DataContext.Companion.Mood, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                                   Pressure="{Binding DataContext.Companion.Pressure, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                                   ReducedMotion="True" />
+                                <TextBlock Margin="6,0,0,0"
+                                           VerticalAlignment="Center"
+                                           FontSize="10"
+                                           FontWeight="SemiBold"
+                                           LineHeight="13"
+                                           Style="{StaticResource SettingsText}"
+                                           Text="{Binding Label}"
+                                           TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock x:Name="SelectedCompanionDescriptionText"
+                           MaxHeight="26"
+                           FontWeight="Medium"
+                           tokens:WholeWordText.Text="{Binding SelectedDescription}"
+                           Style="{StaticResource SettingsDetail}"
+                           TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+
+            <Border Style="{StaticResource SettingsDivider}" />
+            <controls:SettingsRow x:Name="SensitivityRow"
+                                  Title="{DynamicResource L.mimo_sensitivity}"
+                                  Description="{Binding SensitivityDescription}"
+                                  Gap="30"
+                                  Glyph="Sensitivity"
+                                  IsDetail="True">
+                <ListBox x:Name="SensitivityPicker"
+                         Width="176"
+                         AutomationProperties.HelpText="{Binding SensitivityDescription}"
+                         AutomationProperties.Name="{DynamicResource L.mimo_sensitivity}"
+                         ItemsSource="{Binding Sensitivities}"
+                         SelectedValue="{Binding Settings.CompanionSensitivity}"
+                         Style="{StaticResource SettingsSegmentedList}" />
+            </controls:SettingsRow>
+
+            <Border Style="{StaticResource SettingsDivider}" />
+            <controls:SettingsRow x:Name="AnimationRow"
+                                  Title="{DynamicResource L.mimo_animation}"
+                                  Description="{DynamicResource L.mimo_animation_desc}"
+                                  Gap="30"
+                                  Glyph="Animation"
+                                  IsDetail="True">
+                <ListBox x:Name="AnimationPicker"
+                         Width="176"
+                         AutomationProperties.HelpText="{DynamicResource L.mimo_animation_desc}"
+                         AutomationProperties.Name="{DynamicResource L.mimo_animation}"
+                         ItemsSource="{Binding AnimationModes}"
+                         SelectedValue="{Binding Settings.CompanionAnimationMode}"
+                         Style="{StaticResource SettingsSegmentedList}" />
+            </controls:SettingsRow>
+
+            <Border Style="{StaticResource SettingsDivider}" />
+            <controls:SettingsRow Title="{DynamicResource L.usage_history}"
+                                  Description="{DynamicResource L.usage_history_local_desc}"
+                                  Gap="12"
+                                  Glyph="History">
+                <StackPanel Orientation="Horizontal">
+                    <Button x:Name="OpenHistoryButton"
+                            AutomationProperties.Name="{DynamicResource L.open_usage_history}"
+                            Click="OnOpenHistory"
+                            Style="{StaticResource SettingsPlainIconButton}"
+                            ToolTip="{DynamicResource L.open_usage_history}">
+                        <Path x:Name="OpenHistoryChartIcon"
+                              Data="M 2,2 V 12 H 12 M 4,8.5 L 6,6.5 L 8,8.5 L 10.6,5.2 M 9.4,3.9 H 11.8 V 6.3 Z"
+                              Style="{StaticResource SettingsActionIcon}" />
+                    </Button>
+                    <Button x:Name="ClearHistoryButton"
+                            Margin="5,0,9,0"
+                            AutomationProperties.Name="{DynamicResource L.clear_usage_history}"
+                            Click="OnClearHistory"
+                            IsEnabled="{Binding HasHistorySamples}"
+                            Style="{StaticResource SettingsPlainIconButton}"
+                            ToolTip="{DynamicResource L.clear_usage_history}"
+                            ToolTipService.ShowOnDisabled="True">
+                        <Path x:Name="ClearHistoryTrashIcon"
+                              Data="M 3,4.5 H 11 M 5,4.5 V 3 H 9 V 4.5 M 4.5,4.5 L 5,11.5 H 9 L 9.5,4.5 M 6.5,6 V 10 M 7.5,6 V 10"
+                              Style="{StaticResource SettingsActionIcon}" />
+                    </Button>
+                    <controls:SettingsSwitch x:Name="HistorySwitch"
+                                             AutomationProperties.HelpText="{DynamicResource L.usage_history_local_desc}"
+                                             AutomationProperties.Name="{DynamicResource L.usage_history}"
+                                             IsChecked="{Binding Settings.UsageHistoryEnabled}"
+                                             Style="{StaticResource SmallSwitch}" />
+                </StackPanel>
+            </controls:SettingsRow>
+        </StackPanel>
+    </Border>
+</UserControl>

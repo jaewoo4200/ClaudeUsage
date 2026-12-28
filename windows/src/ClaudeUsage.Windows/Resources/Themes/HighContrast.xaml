@@ -14,17 +14,21 @@
     <SolidColorBrush x:Key="SecondarySurfaceBrush" Color="{x:Static SystemColors.WindowColor}" />
     <SolidColorBrush x:Key="WidgetSecondarySurfaceBrush" Color="{x:Static SystemColors.WindowColor}" />
     <SolidColorBrush x:Key="MetricCardBackgroundBrush" Color="{x:Static SystemColors.WindowColor}" />
+    <SolidColorBrush x:Key="ControlFaceBrush" Color="{x:Static SystemColors.WindowColor}" />
 
     <!-- Do not mute required information in HC; all text keeps full contrast. -->
     <SolidColorBrush x:Key="PrimaryTextBrush" Color="{x:Static SystemColors.WindowTextColor}" />
     <SolidColorBrush x:Key="SecondaryTextBrush" Color="{x:Static SystemColors.WindowTextColor}" />
     <SolidColorBrush x:Key="TertiaryTextBrush" Color="{x:Static SystemColors.WindowTextColor}" />
+    <SolidColorBrush x:Key="GaugeCaptionBrush" Color="{x:Static SystemColors.WindowTextColor}" />
     <SolidColorBrush x:Key="InverseTextBrush" Color="{x:Static SystemColors.WindowColor}" />
 
     <!-- Structural and progress roles. -->
     <SolidColorBrush x:Key="TrackBrush" Color="{x:Static SystemColors.ControlDarkColor}" />
     <SolidColorBrush x:Key="BorderBrush" Color="{x:Static SystemColors.WindowTextColor}" />
     <SolidColorBrush x:Key="DividerBrush" Color="{x:Static SystemColors.WindowTextColor}" />
+    <SolidColorBrush x:Key="SectionDividerBrush" Color="{x:Static SystemColors.WindowTextColor}" />
+    <SolidColorBrush x:Key="RingTrackBrush" Color="{x:Static SystemColors.ControlDarkColor}" />
     <SolidColorBrush x:Key="MetricTrackBrush" Color="{x:Static SystemColors.ControlDarkColor}" />
     <SolidColorBrush x:Key="WarningTrackBrush" Color="{x:Static SystemColors.ControlDarkColor}" />
     <SolidColorBrush x:Key="DangerTrackBrush" Color="{x:Static SystemColors.ControlDarkColor}" />
@@ -43,6 +47,10 @@
     <SolidColorBrush x:Key="SuccessBrush" Color="{x:Static SystemColors.WindowTextColor}" />
     <SolidColorBrush x:Key="ClaudeProviderBrush" Color="{x:Static SystemColors.HighlightColor}" />
     <SolidColorBrush x:Key="CodexProviderBrush" Color="{x:Static SystemColors.WindowTextColor}" />
+    <SolidColorBrush x:Key="ClaudeNameBrush" Color="{x:Static SystemColors.WindowTextColor}" />
+    <SolidColorBrush x:Key="CodexNameBrush" Color="{x:Static SystemColors.WindowTextColor}" />
+    <SolidColorBrush x:Key="GeminiNameBrush" Color="{x:Static SystemColors.WindowTextColor}" />
+    <SolidColorBrush x:Key="StatusDotBrush" Color="{x:Static SystemColors.HighlightColor}" />
 
     <!-- Flat system-color gradients avoid low-contrast intermediate stops. -->
     <LinearGradientBrush x:Key="AppIconGradientBrush" StartPoint="0,0" EndPoint="1,1">
@@ -69,9 +77,5 @@
     <SolidColorBrush x:Key="LoginBorderBrush" Color="{x:Static SystemColors.WindowTextColor}" />
     <SolidColorBrush x:Key="LoginPrimaryTextBrush" Color="{x:Static SystemColors.WindowTextColor}" />
     <SolidColorBrush x:Key="LoginSecondaryTextBrush" Color="{x:Static SystemColors.WindowTextColor}" />
-    <SolidColorBrush x:Key="LoginNoticeBackgroundBrush" Color="{x:Static SystemColors.WindowColor}" />
-    <SolidColorBrush x:Key="LoginNoticeBorderBrush" Color="{x:Static SystemColors.WindowTextColor}" />
-    <SolidColorBrush x:Key="LoginNoticeTextBrush" Color="{x:Static SystemColors.WindowTextColor}" />
     <SolidColorBrush x:Key="LoginWebSurfaceBrush" Color="{x:Static SystemColors.WindowColor}" />
-    <SolidColorBrush x:Key="LoginWebBorderBrush" Color="{x:Static SystemColors.WindowTextColor}" />
 </ResourceDictionary>

@@ -21,7 +21,10 @@ public sealed class UsageHistoryStore
     private readonly object _gate = new();
     private readonly string _filePath;
     private readonly UsageHistoryOptions _options;
-    private List<UsageHistorySample> _samples;
+    private List<UsageHistorySample> _samples = [];
+
+    // False while the file exists but cannot be read, for example because another program locks it.
+    private bool _isFileRead;
 
     public UsageHistoryStore(string? filePath = null, UsageHistoryOptions? options = null)
     {
@@ -29,7 +32,7 @@ public sealed class UsageHistoryStore
         _options = options ?? new UsageHistoryOptions();
         _options.Validate();
         CleanupTemporaryFiles(_filePath);
-        _samples = Load(_filePath);
+        TryReadFileUnderLock();
         var loadedCount = _samples.Count;
         Prune(DateTimeOffset.Now);
         if (_samples.Count != loadedCount)
@@ -70,7 +73,8 @@ public sealed class UsageHistoryStore
     }
 
     /// <summary>
-    /// The most recent persistence failure, if any. Recording remains available in memory.
+    /// The most recent failure to read or save the file, if any. Recording remains available in
+    /// memory.
     /// </summary>
     public Exception? LastPersistenceError { get; private set; }
 
@@ -108,8 +112,12 @@ public sealed class UsageHistoryStore
                 _samples.Sort(static (left, right) => left.Timestamp.CompareTo(right.Timestamp));
             }
 
+            var canReplaceFile = TryReadFileUnderLock();
             Prune(recordedAt);
-            PersistUnderLock();
+            if (canReplaceFile)
+            {
+                PersistUnderLock();
+            }
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
@@ -122,6 +130,8 @@ public sealed class UsageHistoryStore
         lock (_gate)
         {
             _samples = [];
+            // Nothing in the file is wanted any more, even if it cannot be deleted now.
+            _isFileRead = true;
             LastPersistenceError = null;
             try
             {
@@ -143,10 +153,17 @@ public sealed class UsageHistoryStore
         }
     }
 
+    /// <summary>
+    /// How the highest visible limit moved during the last hour. Hidden services are left out of
+    /// every part of the result, although their samples stay in the file.
+    /// </summary>
     public UsageTrend Trend(
         DateTimeOffset? now = null,
         TimeSpan? window = null,
-        TimeZoneInfo? calendarTimeZone = null)
+        TimeZoneInfo? calendarTimeZone = null,
+        bool showClaude = true,
+        bool showCodex = true,
+        bool showGemini = true)
     {
         var current = now ?? DateTimeOffset.Now;
         var selectedWindow = window ?? _options.TrendWindow;
@@ -165,75 +182,16 @@ public sealed class UsageHistoryStore
                 .ToArray();
         }
 
-        if (recent.Length == 0)
-        {
-            return UsageTrend.Empty;
-        }
-
-        DateTimeOffset? latestReset = null;
-        var segmentStart = 0;
-        for (var index = 1; index < recent.Length; index++)
-        {
-            if (IsReset(recent[index - 1].Snapshot, recent[index].Snapshot, _options.ResetDropThreshold))
-            {
-                latestReset = recent[index].Timestamp;
-                segmentStart = index;
-            }
-        }
-
-        var segment = recent[segmentStart..];
-        var pressureSamples = segment
-            .Select(sample => (sample.Timestamp, Pressure: sample.Snapshot.Pressure))
-            .Where(sample => sample.Pressure is not null)
-            .Select(sample => (sample.Timestamp, Pressure: sample.Pressure!.Value))
+        var readings = recent
+            .Select(sample => new UsageTrendReading(
+                sample.Timestamp,
+                sample.Snapshot.Visible(showClaude, showCodex, showGemini)))
             .ToArray();
-
-        var points = pressureSamples
-            .TakeLast(_options.MaximumTrendPoints)
-            .Select(sample => sample.Pressure)
-            .ToArray();
-
-        double? deltaPercent = null;
-        double? percentPerHour = null;
-        if (pressureSamples.Length != 0)
-        {
-            var first = pressureSamples[0];
-            var last = pressureSamples[^1];
-            var duration = last.Timestamp - first.Timestamp;
-            if (duration >= TimeSpan.FromMinutes(1))
-            {
-                var delta = Math.Max(0, last.Pressure - first.Pressure);
-                deltaPercent = delta;
-                percentPerHour = Math.Min(100, delta / duration.TotalHours);
-            }
-        }
-
-        var tokenSamples = segment
-            .Select(sample => (sample.Timestamp, Tokens: sample.Snapshot.TodayTokens))
-            .Where(sample => sample.Tokens is not null)
-            .Select(sample => (sample.Timestamp, Tokens: sample.Tokens!.Value))
-            .ToArray();
-
-        long? recentTokenDelta = null;
-        if (tokenSamples.Length != 0)
-        {
-            var first = tokenSamples[0];
-            var last = tokenSamples[^1];
-            var timeZone = calendarTimeZone ?? TimeZoneInfo.Local;
-            var firstDay = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(first.Timestamp, timeZone).DateTime);
-            var lastDay = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(last.Timestamp, timeZone).DateTime);
-            if (firstDay == lastDay && last.Tokens >= first.Tokens)
-            {
-                recentTokenDelta = last.Tokens - first.Tokens;
-            }
-        }
-
-        return new UsageTrend(
-            points,
-            deltaPercent,
-            percentPerHour,
-            recentTokenDelta,
-            latestReset is { } resetAt && current - resetAt <= _options.RefreshedDuration);
+        return UsageTrendCalculator.Calculate(
+            readings,
+            current,
+            _options,
+            calendarTimeZone ?? TimeZoneInfo.Local);
     }
 
     public static bool IsReset(
@@ -248,7 +206,31 @@ public sealed class UsageHistoryStore
                && previousPressure - currentPressure >= threshold;
     }
 
-    private static List<UsageHistorySample> Load(string filePath)
+    /// <summary>
+    /// Adds the saved samples to the ones in memory, once. The file must not be replaced before
+    /// that, or its samples would be lost.
+    /// </summary>
+    private bool TryReadFileUnderLock()
+    {
+        if (_isFileRead)
+        {
+            return true;
+        }
+
+        try
+        {
+            _samples = [.. Load(_filePath).Concat(_samples).OrderBy(sample => sample.Timestamp)];
+            _isFileRead = true;
+        }
+        catch (Exception exception) when (IsFileSystemException(exception))
+        {
+            LastPersistenceError = exception;
+        }
+
+        return _isFileRead;
+    }
+
+    private static UsageHistorySample[] Load(string filePath)
     {
         try
         {
@@ -261,16 +243,18 @@ public sealed class UsageHistoryStore
                 filePath,
                 FileMode.Open,
                 FileAccess.Read,
-                FileShare.Read,
+                FileShare.ReadWrite | FileShare.Delete,
                 bufferSize: 64 * 1024,
                 FileOptions.SequentialScan);
             return (JsonSerializer.Deserialize<List<UsageHistorySample?>>(stream, SerializerOptions) ?? [])
                 .OfType<UsageHistorySample>()
-                .OrderBy(sample => sample.Timestamp)
-                .ToList();
+                // Rebuilding from the snapshot drops what is not a limit or not a usable number.
+                .Select(sample => new UsageHistorySample(sample.Timestamp, sample.Snapshot))
+                .ToArray();
         }
-        catch (Exception exception) when (exception is JsonException || IsFileSystemException(exception))
+        catch (JsonException)
         {
+            // As on macOS, a damaged file starts an empty history.
             return [];
         }
     }

@@ -1,0 +1,42 @@
+<UserControl x:Class="ClaudeUsage.Windows.Views.Settings.SystemSettingsCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:ClaudeUsage.Windows.Controls"
+             Focusable="False">
+    <UserControl.Resources>
+        <ResourceDictionary Source="SettingsStyles.xaml" />
+    </UserControl.Resources>
+    <Border Style="{StaticResource SettingsCard}">
+        <StackPanel>
+            <controls:SettingsRow Title="{DynamicResource Settings.StartWithWindows}"
+                                  Description="{DynamicResource Settings.StartWithWindowsDescription}"
+                                  Glyph="Startup">
+                <controls:SettingsSwitch x:Name="StartWithWindowsSwitch"
+                                         AutomationProperties.HelpText="{DynamicResource Settings.StartWithWindowsDescription}"
+                                         AutomationProperties.Name="{DynamicResource Settings.StartWithWindows}"
+                                         IsChecked="{Binding Settings.StartWithWindows}"
+                                         Style="{StaticResource SmallSwitch}" />
+            </controls:SettingsRow>
+            <Border Style="{StaticResource SettingsDivider}" />
+            <controls:SettingsRow Title="{DynamicResource Settings.ShowWidget}"
+                                  Description="{DynamicResource Settings.ShowWidgetDescription}"
+                                  Glyph="Window">
+                <controls:SettingsSwitch x:Name="ShowWidgetSwitch"
+                                         AutomationProperties.HelpText="{DynamicResource Settings.ShowWidgetDescription}"
+                                         AutomationProperties.Name="{DynamicResource Settings.ShowWidget}"
+                                         IsChecked="{Binding Settings.FloatingWidgetVisible}"
+                                         Style="{StaticResource SmallSwitch}" />
+            </controls:SettingsRow>
+            <Border Style="{StaticResource SettingsDivider}" />
+            <controls:SettingsRow Title="{DynamicResource Settings.ReducedMotion}"
+                                  Description="{DynamicResource Settings.ReducedMotionDescription}"
+                                  Glyph="Motion">
+                <controls:SettingsSwitch x:Name="ReducedMotionSwitch"
+                                         AutomationProperties.HelpText="{DynamicResource Settings.ReducedMotionDescription}"
+                                         AutomationProperties.Name="{DynamicResource Settings.ReducedMotion}"
+                                         IsChecked="{Binding Settings.ReducedMotion}"
+                                         Style="{StaticResource SmallSwitch}" />
+            </controls:SettingsRow>
+        </StackPanel>
+    </Border>
+</UserControl>

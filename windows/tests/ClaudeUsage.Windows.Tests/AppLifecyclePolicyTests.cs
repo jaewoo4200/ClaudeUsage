@@ -1,5 +1,4 @@
 using ClaudeUsage.Windows.Services;
-using ClaudeUsage.Windows.ViewModels;
 using ClaudeUsage.Windows.Views;
 
 namespace ClaudeUsage.Windows.Tests;
@@ -22,71 +21,10 @@ public sealed class AppLifecyclePolicyTests
     }
 
     [Theory]
-    [InlineData(WidgetLayoutMode.Stacked)]
-    [InlineData(WidgetLayoutMode.Horizontal)]
-    [InlineData(WidgetLayoutMode.Paged)]
-    [InlineData(WidgetLayoutMode.Separate)]
-    public void BackgroundAndSettingsSynchronizationNeverChooseAnActivationTarget(
-        WidgetLayoutMode layout)
-    {
-        var target = WidgetActivationPlanner.ResolveActivationTarget(
-            WidgetActivationPolicy.PreserveForeground,
-            layout,
-            separateClaudeEnabled: true,
-            separateCodexEnabled: true);
-
-        Assert.Null(target);
-    }
-
-    [Theory]
-    [InlineData(WidgetLayoutMode.Stacked)]
-    [InlineData(WidgetLayoutMode.Horizontal)]
-    [InlineData(WidgetLayoutMode.Paged)]
-    [InlineData(WidgetLayoutMode.Separate)]
-    public void DefaultWidgetTogglePreservesTheExistingForeground(WidgetLayoutMode layout)
-    {
-        Assert.Equal(
-            WidgetActivationPolicy.PreserveForeground,
-            App.DefaultWidgetToggleActivationPolicy);
-
-        var target = WidgetActivationPlanner.ResolveActivationTarget(
-            App.DefaultWidgetToggleActivationPolicy,
-            layout,
-            separateClaudeEnabled: true,
-            separateCodexEnabled: true);
-
-        Assert.Null(target);
-    }
-
-    [Theory]
-    [InlineData(true, true, WidgetPanelKind.Claude)]
-    [InlineData(true, false, WidgetPanelKind.Claude)]
-    [InlineData(false, true, WidgetPanelKind.Codex)]
-    public void ExplicitTrayToggleChoosesOneEnabledSeparateWidget(
-        bool claudeEnabled,
-        bool codexEnabled,
-        WidgetPanelKind expected)
-    {
-        var target = WidgetActivationPlanner.ResolveActivationTarget(
-            WidgetActivationPolicy.ActivatePrimaryWidget,
-            WidgetLayoutMode.Separate,
-            claudeEnabled,
-            codexEnabled);
-
-        Assert.Equal(expected, target);
-    }
-
-    [Fact]
-    public void ExplicitTrayToggleHasNoTargetWhenBothSeparateWidgetsAreDisabled()
-    {
-        var target = WidgetActivationPlanner.ResolveActivationTarget(
-            WidgetActivationPolicy.ActivatePrimaryWidget,
-            WidgetLayoutMode.Separate,
-            separateClaudeEnabled: false,
-            separateCodexEnabled: false);
-
-        Assert.Null(target);
-    }
+    [InlineData(AppLanguage.Korean, "이미 실행 중")]
+    [InlineData(AppLanguage.English, "already running")]
+    public void TheMessageAboutAnUnreachableFirstInstanceIsTranslated(AppLanguage language, string expected) =>
+        Assert.Contains(expected, L10n.T("app_already_running", language), StringComparison.Ordinal);
 
     [Fact]
     public void IpcNamesAreStableAndScopedByIdentityAndSession()

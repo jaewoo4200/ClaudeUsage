@@ -1,0 +1,5 @@
+is_global = true
+
+# Assigning a property to itself raises change events without a change. In the settings that once
+# caused an endless series of saves.
+dotnet_diagnostic.CA2245.severity = warning

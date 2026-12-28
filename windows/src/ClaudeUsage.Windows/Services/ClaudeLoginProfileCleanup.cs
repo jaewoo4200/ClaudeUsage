@@ -51,10 +51,7 @@ public static class ClaudeLoginProfileCleanup
                     continue;
                 }
 
-                await DeleteProfileCoreAsync(
-                        directory,
-                        attempts: 1,
-                        cancellationToken)
+                await BrowserFolderCleanup.DeleteAsync(directory, attempts: 1, cancellationToken)
                     .ConfigureAwait(false);
             }
         }
@@ -80,7 +77,7 @@ public static class ClaudeLoginProfileCleanup
         await CleanupGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await DeleteProfileCoreAsync(target, attempts, cancellationToken)
+            return await BrowserFolderCleanup.DeleteAsync(target, attempts, cancellationToken)
                 .ConfigureAwait(false);
         }
         finally
@@ -103,47 +100,6 @@ public static class ClaudeLoginProfileCleanup
             FileShare.None,
             bufferSize: 1,
             FileOptions.DeleteOnClose);
-    }
-
-    private static async Task<bool> DeleteProfileCoreAsync(
-        string target,
-        int attempts,
-        CancellationToken cancellationToken)
-    {
-        var attemptCount = Math.Max(1, attempts);
-        for (var attempt = 0; attempt < attemptCount; attempt++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            try
-            {
-                if (Directory.Exists(target))
-                {
-                    Directory.Delete(target, recursive: true);
-                }
-
-                return true;
-            }
-            catch (DirectoryNotFoundException)
-            {
-                // Another serialized or external cleanup already completed it.
-                return true;
-            }
-            catch (Exception exception) when (
-                exception is IOException or UnauthorizedAccessException)
-            {
-                if (attempt + 1 >= attemptCount)
-                {
-                    return false;
-                }
-
-                await Task.Delay(
-                        TimeSpan.FromMilliseconds(150 * (attempt + 1)),
-                        cancellationToken)
-                    .ConfigureAwait(false);
-            }
-        }
-
-        return false;
     }
 
     private static string ValidateProfilePath(string profileRoot, string path)

@@ -1,0 +1,115 @@
+<UserControl x:Class="ClaudeUsage.Windows.Views.Settings.WidgetSettingsCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:ClaudeUsage.Windows.Controls"
+             Focusable="False">
+    <UserControl.Resources>
+        <ResourceDictionary Source="SettingsStyles.xaml" />
+    </UserControl.Resources>
+    <Border x:Name="WidgetLayoutCard" Style="{StaticResource SettingsCard}">
+        <StackPanel>
+            <controls:SettingsRow Title="{DynamicResource L.widget_layout}"
+                                  Description="{Binding LayoutDescription}"
+                                  Glyph="Layout" />
+            <controls:SettingsReveal x:Name="LayoutChoice" IsOpen="{Binding HasLayoutChoice}">
+                <ListBox x:Name="WidgetLayoutPicker"
+                         Margin="10,0,10,10"
+                         AutomationProperties.Name="{DynamicResource L.widget_layout}"
+                         ItemsSource="{Binding Layouts}"
+                         SelectedValue="{Binding Settings.WidgetLayout}">
+                    <ListBox.Style>
+                        <Style TargetType="ListBox" BasedOn="{StaticResource SettingsSegmentedList}">
+                            <Setter Property="ItemContainerStyle">
+                                <Setter.Value>
+                                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource SettingsSegment}">
+                                        <Setter Property="Padding" Value="8,0" />
+                                    </Style>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.Style>
+                </ListBox>
+            </controls:SettingsReveal>
+
+            <controls:SettingsReveal x:Name="SeparateWidgetChoice" IsOpen="{Binding ShowsSeparateWidgets}">
+                <StackPanel>
+                    <Border Style="{StaticResource SettingsDivider}" />
+                    <StackPanel Margin="10,10,10,2">
+                        <TextBlock Margin="0,0,0,8"
+                                   FontWeight="Bold"
+                                   Style="{StaticResource SettingsDetail}"
+                                   Text="{DynamicResource L.separate_widgets}" />
+                        <ItemsControl x:Name="SeparateWidgetList" Focusable="False" ItemsSource="{Binding SeparateWidgets}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Margin="0,0,0,8"
+                                            Padding="8"
+                                            Background="{DynamicResource SurfaceBrush}"
+                                            CornerRadius="8"
+                                            Visibility="{Binding IsVisible, Converter={StaticResource VisibleWhenTrue}}">
+                                        <DockPanel>
+                                            <controls:ProviderIcon Width="18" Height="18" Provider="{Binding Brand}" />
+                                            <controls:SettingsSwitch Margin="2,0,0,0"
+                                                                     AutomationProperties.Name="{Binding Title}"
+                                                                     DockPanel.Dock="Right"
+                                                                     IsChecked="{Binding IsOn}"
+                                                                     IsEnabled="{Binding CanChange}"
+                                                                     Style="{StaticResource MiniSwitch}" />
+                                            <TextBlock Margin="6,0,0,0"
+                                                       VerticalAlignment="Center"
+                                                       FontSize="11"
+                                                       FontWeight="SemiBold"
+                                                       LineHeight="14"
+                                                       Style="{StaticResource SettingsText}"
+                                                       Text="{Binding Title}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </StackPanel>
+            </controls:SettingsReveal>
+
+            <Border Style="{StaticResource SettingsDivider}" />
+            <controls:SettingsRow Title="{DynamicResource L.always_on_top}"
+                                  Description="{Binding AlwaysOnTopDescription}"
+                                  Glyph="AlwaysOnTop">
+                <controls:SettingsSwitch x:Name="AlwaysOnTopSwitch"
+                                         AutomationProperties.HelpText="{Binding AlwaysOnTopDescription}"
+                                         AutomationProperties.Name="{DynamicResource L.always_on_top}"
+                                         IsChecked="{Binding Settings.WidgetAlwaysOnTop}"
+                                         Style="{StaticResource SmallSwitch}" />
+            </controls:SettingsRow>
+
+            <controls:SettingsReveal x:Name="BreakdownPinRow" IsOpen="{Binding ShowsBreakdownPin}">
+                <StackPanel>
+                    <Border Style="{StaticResource SettingsDivider}" />
+                    <!-- The spacer of this row may shrink to 4. -->
+                    <controls:SettingsRow Title="{DynamicResource L.widget_breakdown_pin}" Gap="28" Glyph="Pin">
+                        <controls:SettingsSwitch x:Name="BreakdownPinSwitch"
+                                                 AutomationProperties.Name="{DynamicResource L.widget_breakdown_pin}"
+                                                 IsChecked="{Binding Settings.WidgetBreakdownPinned}"
+                                                 Style="{StaticResource SmallSwitch}" />
+                    </controls:SettingsRow>
+                </StackPanel>
+            </controls:SettingsReveal>
+
+            <controls:SettingsReveal x:Name="SparkRow" IsOpen="{Binding ShowsSparkLimits}">
+                <StackPanel>
+                    <Border Style="{StaticResource SettingsDivider}" />
+                    <controls:SettingsRow Title="{DynamicResource L.show_spark_limits}"
+                                          Description="{DynamicResource L.show_spark_limits_desc}"
+                                          Glyph="Spark">
+                        <controls:SettingsSwitch x:Name="SparkSwitch"
+                                                 AutomationProperties.HelpText="{DynamicResource L.show_spark_limits_desc}"
+                                                 AutomationProperties.Name="{DynamicResource L.show_spark_limits}"
+                                                 IsChecked="{Binding Settings.ShowCodexSpark}"
+                                                 Style="{StaticResource SmallSwitch}" />
+                    </controls:SettingsRow>
+                </StackPanel>
+            </controls:SettingsReveal>
+        </StackPanel>
+    </Border>
+</UserControl>

@@ -169,6 +169,24 @@ foreach ($dependency in $dependencyRecords | Sort-Object Name -Unique) {
     })
 }
 
+$fontPackageId = "SPDXRef-Package-Font-BarlowCondensed"
+$packages.Add([ordered]@{
+    name = "Barlow Condensed Light"
+    SPDXID = $fontPackageId
+    versionInfo = "1.408"
+    downloadLocation = "https://github.com/jpt/barlow"
+    filesAnalyzed = $false
+    licenseConcluded = "OFL-1.1"
+    licenseDeclared = "OFL-1.1"
+    copyrightText = "Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)"
+    supplier = "Organization: The Barlow Project Authors"
+})
+$relationships.Add([ordered]@{
+    spdxElementId = $rootPackageId
+    relationshipType = "CONTAINS"
+    relatedSpdxElement = $fontPackageId
+})
+
 for ($index = 1; $index -le $fileRecords.Count; $index++) {
     $relationships.Add([ordered]@{
         spdxElementId = $rootPackageId

@@ -108,4 +108,52 @@ public sealed class SettingsStoreRecoveryTests
             directory.Delete(recursive: true);
         }
     }
+
+    [Fact]
+    public void AFileThatIsBusyForAMomentIsReadWhenItIsFree()
+    {
+        using var folder = new TemporaryFolder();
+        var path = SaveAuraWithStartup(folder);
+        using var otherProgram = Lock(path);
+
+        var settings = SettingsStore.Load(path, DateTimeOffset.UnixEpoch, otherProgram.Dispose);
+
+        Assert.False(settings.StandsInForUnreadFile);
+        Assert.Equal((ThemeKind.Aura, true), (settings.Theme, settings.StartWithWindows));
+    }
+
+    [Fact]
+    public void AFileThatStaysBusyIsNotReplacedByDefaults()
+    {
+        using var folder = new TemporaryFolder();
+        var path = SaveAuraWithStartup(folder);
+        var original = File.ReadAllBytes(path);
+        var waits = 0;
+        AppSettings standIn;
+        using (Lock(path))
+        {
+            standIn = SettingsStore.Load(path, DateTimeOffset.UnixEpoch, () => waits++);
+        }
+
+        standIn.Theme = ThemeKind.Toss;
+        var isSaved = SettingsStore.Save(standIn, path, DateTimeOffset.UnixEpoch);
+
+        Assert.InRange(waits, 1, 10);
+        Assert.True(standIn.StandsInForUnreadFile);
+        Assert.False(isSaved);
+        Assert.Equal(original, File.ReadAllBytes(path));
+        Assert.Equal([path], Directory.GetFiles(folder.FullName));
+        Assert.Equal(ThemeKind.Aura, SettingsStore.Load(path, DateTimeOffset.UnixEpoch).Theme);
+    }
+
+    private static string SaveAuraWithStartup(TemporaryFolder folder)
+    {
+        var path = folder.PathOf("settings.json");
+        var settings = new AppSettings { Theme = ThemeKind.Aura, StartWithWindows = true };
+        Assert.True(SettingsStore.Save(settings, path, DateTimeOffset.UnixEpoch));
+        return path;
+    }
+
+    private static FileStream Lock(string path) =>
+        new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
 }

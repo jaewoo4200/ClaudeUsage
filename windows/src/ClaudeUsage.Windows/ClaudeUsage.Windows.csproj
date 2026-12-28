@@ -11,7 +11,7 @@
     <RootNamespace>ClaudeUsage.Windows</RootNamespace>
     <AssemblyName>ClaudeUsage.Windows</AssemblyName>
     <Product>ClaudeUsage for Windows</Product>
-    <Description>Claude and Codex usage in the Windows notification area and floating widgets.</Description>
+    <Description>Claude, Codex, and Gemini usage in the Windows notification area and floating widgets.</Description>
     <Authors>jaewoo4200</Authors>
     <ApplicationIcon>Assets\App.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -27,6 +27,17 @@
 
   <ItemGroup>
     <ProjectReference Include="..\ClaudeUsage.Core\ClaudeUsage.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\Localization\strings.json" />
+    <Resource Include="Assets\App.ico" />
+    <Resource Include="Assets\AppLogo.png" />
+    <Resource Include="Resources\Fonts\BarlowCondensed-Light.ttf" />
+    <Resource Include="Resources\GeminiIcon.png" />
+    <Content Include="Resources\GeminiConnectionHelp.html" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The MIT notice of the protocol reference must ship with the app. -->
+    <Content Include="Resources\GeminiCredits.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
