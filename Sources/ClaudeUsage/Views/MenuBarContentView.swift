@@ -367,16 +367,8 @@ private struct FooterRow: View {
             Button {
                 vm.refreshNow()
             } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 11, weight: .semibold))
+                RefreshIcon(spinning: vm.isRefreshing && surfaceActive)
                     .foregroundStyle(tokens.textTertiary)
-                    .rotationEffect(.degrees(vm.isRefreshing && surfaceActive ? 360 : 0))
-                    .animation(
-                        vm.isRefreshing && surfaceActive
-                            ? .linear(duration: 0.8).repeatForever(autoreverses: false)
-                            : nil,
-                        value: vm.isRefreshing && surfaceActive
-                    )
             }
             .buttonStyle(.plain)
             .help("retry".l)
@@ -403,5 +395,30 @@ private struct FooterRow: View {
             .buttonStyle(.plain)
             .help("quit".l)
         }
+    }
+}
+
+/// 조회 중에만 도는 새로고침 아이콘.
+/// repeatForever 애니메이션은 조회가 끝나도(창을 닫아도) 멈추지 않고 드롭다운을 매 프레임 다시 그렸다.
+/// 타임라인은 조회 중에만 존재하므로, 끝나면 갱신도 함께 사라진다.
+private struct RefreshIcon: View {
+    let spinning: Bool
+    private static let secondsPerTurn = 0.8
+
+    var body: some View {
+        if spinning {
+            TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
+                let elapsed = context.date.timeIntervalSinceReferenceDate
+                    .truncatingRemainder(dividingBy: Self.secondsPerTurn)
+                icon.rotationEffect(.degrees(elapsed / Self.secondsPerTurn * 360))
+            }
+        } else {
+            icon
+        }
+    }
+
+    private var icon: some View {
+        Image(systemName: "arrow.clockwise")
+            .font(.system(size: 11, weight: .semibold))
     }
 }
