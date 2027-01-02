@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <b>👉 <a href="https://jaewoo4200.github.io/ClaudeUsage/">공식 사이트</a> · <a href="https://github.com/jaewoo4200/ClaudeUsage/releases/download/v1.8.2/ClaudeUsage-1.8.2.dmg">v1.8.2 다운로드</a> · <a href="#-처음-실행할-때-읽어주세요">처음 실행 가이드</a></b>
+  <b>👉 <a href="https://jaewoo4200.github.io/ClaudeUsage/">공식 사이트</a> · <a href="https://github.com/jaewoo4200/ClaudeUsage/releases/download/v1.8.3/ClaudeUsage-1.8.3.dmg">v1.8.3 다운로드</a> · <a href="#-처음-실행할-때-읽어주세요">처음 실행 가이드</a></b>
 </p>
 
 ---
@@ -66,6 +66,10 @@ Claude 서버가 제공하는 `seven_day_breakdown`을 **주간 사용량의 서
 Codex는 현재 연동하는 응답에서 한도별 사용률과 계정 단위 일별 토큰을 제공하지만, Claude와 같은 서비스별 구성 비율은 제공하지 않습니다(2026-09-17 확인). Spark 등의 별도 한도 사용률은 전체 사용량에서 차지하는 비중이 아니므로 합산하거나 구성 비율로 바꾸지 않습니다. [OpenAI 공식 App Server 문서](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt)
 
 ## 📸 스크린샷
+
+### 1.8.3: 새로고침 후 CPU 사용량 개선
+
+메뉴바 드롭다운을 열고 사용량을 새로고침하면 조회가 끝나거나 창을 닫은 뒤에도 아이콘의 회전 작업이 계속되던 문제를 고쳤습니다. 자동·수동 조회 방식과 Mimo의 움직임은 그대로입니다. [1.8.3 변경 내역](docs/releases/v1.8.3.md)
 
 ### 1.8.2: 위젯과 메뉴바 드롭다운 CPU 사용량 개선
 
@@ -216,7 +220,7 @@ Claude가 초기화 시각을 소수점 없이 보낼 때 메뉴바와 위젯에
 
 ## 🚀 설치 (사용자)
 
-1. [ClaudeUsage-1.8.2.dmg](https://github.com/jaewoo4200/ClaudeUsage/releases/download/v1.8.2/ClaudeUsage-1.8.2.dmg) 다운로드 ([모든 릴리스](https://github.com/jaewoo4200/ClaudeUsage/releases))
+1. [ClaudeUsage-1.8.3.dmg](https://github.com/jaewoo4200/ClaudeUsage/releases/download/v1.8.3/ClaudeUsage-1.8.3.dmg) 다운로드 ([모든 릴리스](https://github.com/jaewoo4200/ClaudeUsage/releases))
 2. dmg 열기 → `Applications` 폴더로 드래그
 3. 처음 실행 전 ⬇️ [**처음 실행 가이드**](#-처음-실행할-때-읽어주세요)를 꼭 한 번 봐주세요!
 
@@ -490,7 +494,7 @@ xcodebuild -project ClaudeUsage.xcodeproj -scheme ClaudeUsage build
 
 ```bash
 ./scripts/build-dmg.sh
-# → build/ClaudeUsage-1.8.2.dmg (Intel + Apple Silicon 둘 다 지원)
+# → build/ClaudeUsage-1.8.3.dmg (Intel + Apple Silicon 둘 다 지원)
 ```
 
 ### 아이콘 재생성
@@ -560,7 +564,7 @@ ClaudeUsage/
 ## Contributors
 
 - [@jaewoo4200](https://github.com/jaewoo4200): 프로젝트 개발 및 유지보수.
-- [@jwoo5377](https://github.com/jwoo5377): [PR #2](https://github.com/jaewoo4200/ClaudeUsage/pull/2)의 도넛·헤일로 바·오라 디자인, 서비스 표시 설정, 홈페이지·스크린샷 및 DMG 빌드 개선과 [PR #4](https://github.com/jaewoo4200/ClaudeUsage/pull/4)의 새 앱 아이콘. 원저자의 커밋을 보존해 병합했습니다.
+- [@jwoo5377](https://github.com/jwoo5377): [PR #2](https://github.com/jaewoo4200/ClaudeUsage/pull/2)의 도넛·헤일로 바·오라 디자인, 서비스 표시 설정, 홈페이지·스크린샷 및 DMG 빌드 개선과 [PR #4](https://github.com/jaewoo4200/ClaudeUsage/pull/4)의 새 앱 아이콘, [PR #12](https://github.com/jaewoo4200/ClaudeUsage/pull/12)의 새로고침 후 CPU 사용량 개선. 원저자의 커밋을 보존해 병합했습니다.
 - 별도로 제공받은 AI-usage 배포물은 로그인·로컬 펫·호환성 개선의 참고 자료로 분석했습니다. 해당 바이너리나 개인 펫 이미지는 재배포하지 않습니다.
 
 ## 📜 Disclaimer

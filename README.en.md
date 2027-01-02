@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <b>👉 <a href="https://jaewoo4200.github.io/ClaudeUsage/">Website</a> · <a href="https://github.com/jaewoo4200/ClaudeUsage/releases/download/v1.8.2/ClaudeUsage-1.8.2.dmg">Download v1.8.2</a> · <a href="#-read-before-first-launch">First-launch guide</a></b>
+  <b>👉 <a href="https://jaewoo4200.github.io/ClaudeUsage/">Website</a> · <a href="https://github.com/jaewoo4200/ClaudeUsage/releases/download/v1.8.3/ClaudeUsage-1.8.3.dmg">Download v1.8.3</a> · <a href="#-read-before-first-launch">First-launch guide</a></b>
 </p>
 
 ---
@@ -67,6 +67,10 @@ This is the account's current weekly composition, separate from this Mac's local
 The Codex responses used by this integration provide quota utilization and account-level daily token totals, but no Claude-style service composition (checked September 17, 2026). Separate quota percentages, such as Spark's, are not shares of total usage and are never combined into a composition chart. [Official OpenAI App Server documentation](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt)
 
 ## 📸 Screenshots
+
+### macOS 1.8.3: Lower CPU usage after a refresh
+
+Fixed a refresh icon that could keep animating after a quota refresh finished or the dropdown closed. Automatic and manual refreshes and Mimo animation are unchanged. [1.8.3 release notes](docs/releases/v1.8.3.md)
 
 ### macOS 1.8.2: Lower widget and dropdown CPU usage
 
@@ -213,7 +217,7 @@ The three-row Halo gauge icon comes from [@jwoo5377](https://github.com/jwoo5377
 
 ## 🚀 Installation (Users)
 
-1. Download [ClaudeUsage-1.8.2.dmg](https://github.com/jaewoo4200/ClaudeUsage/releases/download/v1.8.2/ClaudeUsage-1.8.2.dmg) ([all releases](https://github.com/jaewoo4200/ClaudeUsage/releases))
+1. Download [ClaudeUsage-1.8.3.dmg](https://github.com/jaewoo4200/ClaudeUsage/releases/download/v1.8.3/ClaudeUsage-1.8.3.dmg) ([all releases](https://github.com/jaewoo4200/ClaudeUsage/releases))
 2. Open the dmg → drag to `Applications`
 3. Before launching, please read ⬇️ [**Read before first launch**](#-read-before-first-launch)!
 
@@ -477,7 +481,7 @@ xcodebuild -project ClaudeUsage.xcodeproj -scheme ClaudeUsage build
 
 ```bash
 ./scripts/build-dmg.sh
-# → build/ClaudeUsage-1.8.2.dmg (supports Intel + Apple Silicon)
+# → build/ClaudeUsage-1.8.3.dmg (supports Intel + Apple Silicon)
 ```
 
 ### Regenerate icon
@@ -545,7 +549,7 @@ Contributions welcome — feel free to open issues or PRs.
 ## Contributors
 
 - [@jaewoo4200](https://github.com/jaewoo4200): project development and maintenance.
-- [@jwoo5377](https://github.com/jwoo5377): Donut / Halo Bar / Aura designs, provider visibility, website/screenshots, and DMG build improvements in [PR #2](https://github.com/jaewoo4200/ClaudeUsage/pull/2), plus the new app icon in [PR #4](https://github.com/jaewoo4200/ClaudeUsage/pull/4). Original authored commits are preserved in the merges.
+- [@jwoo5377](https://github.com/jwoo5377): Donut / Halo Bar / Aura designs, provider visibility, website/screenshots, and DMG build improvements in [PR #2](https://github.com/jaewoo4200/ClaudeUsage/pull/2), the new app icon in [PR #4](https://github.com/jaewoo4200/ClaudeUsage/pull/4), and the refresh animation fix in [PR #12](https://github.com/jaewoo4200/ClaudeUsage/pull/12). Original authored commits are preserved in the merges.
 - A separately supplied AI-usage package informed login, local-pet, and compatibility improvements. Its binaries and personal pet artwork are not redistributed.
 
 ## 📜 Disclaimer

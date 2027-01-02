@@ -4,6 +4,45 @@ Investigation date: 2026-11-24. Scope: local macOS 1.8.0 development build. Mobi
 
 Release update (2026-11-30): the implemented optimizations are included in 1.8.0 build 36. Historical measurements below retain their original build/date and are not new whole-system benchmarks. Gemini recovery subsequently passed a real-account check; see [build-36 evidence](GEMINI_APPS.md#mixed-authentication-failure-build-36-2026-11-27).
 
+## macOS 1.8.3
+
+[PR #12](https://github.com/jaewoo4200/ClaudeUsage/pull/12) by @jwoo5377 replaces the repeating refresh-icon animation with a timeline that exists only while the dropdown is visible and a refresh is in progress. The 1.8.2 measurements below opened and hid the dropdown **without triggering a refresh**. They did not cover the case where the animation kept running after a refresh.
+
+### Build 40 verification
+
+On the same Apple M2 Pro (macOS 26.6.2, arm64 Release), the new test failed all six CPU assertions against the 1.8.2 app sources and passed against 1.8.3. The regular 1.8.3 suite passed 231 tests with five opt-in skips and no failures; the refresh test was run separately. Both comparisons used isolated test builds and demo data.
+
+| Dropdown state | 1.8.2 CPU | 1.8.3 CPU |
+| --- | ---: | ---: |
+| Visible before refresh | 2.82% | 4.36% |
+| Hidden before refresh | 0.29% | 0.30% |
+| Refresh in progress (two runs) | 22.68% | 26.89% |
+| Visible after refresh (two runs) | 19.88% | 1.75% |
+| Hidden after refresh (two runs) | 13.81% | 0.37% |
+| Reopened after refresh (two runs) | 20.15% | 1.97% |
+| Closed mid-refresh | 13.23% | 0.25% |
+| Refresh completed while hidden | 13.89% | 0.22% |
+| Reopened after hidden completion | 20.17% | 1.64% |
+
+Two-run rows are arithmetic means. The fix removes sustained work **after** a refresh or when hidden. It did not reduce CPU during the short visible spin in this run. These are process samples, not whole-system or live-account measurements.
+
+### Reproduce the refresh regression
+
+Use a quiet Mac with the test window unobstructed. From the project root after running XcodeGen:
+
+```sh
+env DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
+  TEST_RUNNER_CLAUDE_USAGE_PROFILE_SPINNER=1 \
+  xcodebuild -project ClaudeUsage.xcodeproj -scheme ClaudeUsage \
+  -configuration Release -destination 'platform=macOS,arch=arm64' \
+  -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO ENABLE_TESTABILITY=YES \
+  -only-testing:ClaudeUsageTests/WidgetResourceTests/testDropdownRefreshReturnsToIdle test
+```
+
+The opt-in test keeps the same AppKit window and real dropdown content alive, using the Halo theme, Mimo Auto, and Claude and Codex demo data. It toggles `isRefreshing` directly and checks the window state. It does not use a live account, network requests, Codex CLI, or the system menu bar popup. Each phase settles for one second before sampling process CPU time (100% = one core). The test compares two refresh cycles to initial visible and hidden idle readings, then hides the dropdown mid-refresh and checks completion and reopening.
+
+The allowed margin above each idle reading is the larger of three percentage points or 40% of the measured CPU increase while refreshing. This is a regression guard for persistent animation work, not a guaranteed CPU ceiling. Results depend on hardware, system load and accessibility settings.
+
 ## macOS 1.8.2
 
 A report of an intermittent 22.3% app CPU sample while using the dropdown prompted this follow-up. That screenshot alone does not identify the cause or establish sustained load. The earlier 2.314% result was a floating-widget-only fixture, not a measurement of the real dropdown, local log scans or the owned Codex child process.
@@ -11,7 +50,7 @@ A report of an intermittent 22.3% app CPU sample while using the dropdown prompt
 Build 39 combines the performance changes first tested in build 37 with the Claude countdown fix from 1.8.1:
 
 - Shared gauge lists now schedule each row independently at its next displayed countdown boundary: seconds for short windows, minutes for weekly windows, or hours when a theme omits weekly minutes. Missing/expired reset dates stop ticking. Previously the main gauge list still ticked every second; the adaptive schedule only covered a secondary countdown. The historical refresh table overstated its coverage.
-- Both surfaces observe native window visibility and occlusion. Hidden/fully covered windows pause countdowns, companion animation, Codex-pet selection polling and the dropdown refresh spinner. Reopening resumes from the current time. Mimo retains its textures and visible animation; it is not replaced by a still image to achieve a low CPU number. Visibility observation is necessary because `orderOut` does not reliably emit an occlusion notification by itself.
+- Both surfaces observe native window visibility and occlusion. Hidden/fully covered windows pause countdowns, companion animation and Codex-pet selection polling. The dropdown refresh spinner could still keep running in 1.8.2, as shown above. Reopening resumes from the current time. Mimo retains its textures and visible animation; it is not replaced by a still image to achieve a low CPU number. Visibility observation is necessary because `orderOut` does not reliably emit an occlusion notification by itself.
 - Claude/Codex local scans reuse unchanged files' parsed usage metadata. Cache keys include file identity, size, modification/change timestamps and local day. Replacement, truncation, append, clock rollback and future-dated records invalidate or expire entries; incomplete reads are not cached. Global request deduplication remains in place across files/archives. Each provider has a 128-file / estimated 8 MiB cache budget with least-recently-used eviction. No raw chat content, browser cookies or access tokens are cached.
 - This is file-level caching, not append-only incremental parsing: changed files are still read from the beginning, and the directory inventory is still checked. A cold launch or actively changing large logs can still cause a burst. Provider polling and five-minute local collection intervals are unchanged.
 
